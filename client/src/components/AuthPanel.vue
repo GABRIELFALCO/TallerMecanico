@@ -85,6 +85,21 @@ function switchMode(next: 'login' | 'register') {
   otpCode.value = ''
 }
 
+function backToCredentials() {
+  loginStage.value = 'credentials'
+  challenge.value = null
+  otpCode.value = ''
+}
+
+function sanitizeOtp(event: Event) {
+  const input = event.target as HTMLInputElement
+  const digits = input.value.replace(/\D/g, '').slice(0, 6)
+  if (digits !== otpCode.value) {
+    otpCode.value = digits
+    input.value = digits
+  }
+}
+
 function showRecoveryPlaceholder() {
   emit('notice', 'success', 'La recuperación de contraseña estará disponible próximamente.')
 }
@@ -156,17 +171,31 @@ async function submitRegistration() {
           <button class="primary" :disabled="busy">{{ busy ? 'Validando…' : 'Entrar al sistema' }}</button>
         </form>
         <form v-else-if="mode === 'login' && loginStage === 'enrollment'" @submit.prevent="submitPhoneEnrollment">
-          <h2>Protege tu cuenta con WhatsApp</h2><p>Confirma tu contraseña y agrega el teléfono donde recibirás los códigos de acceso.</p>
+          <div class="otp-heading"><span class="otp-icon" aria-hidden="true">✦</span><div><p class="eyebrow">SEGURIDAD DE LA CUENTA · PASO 1 DE 2</p><h2>Vincula tu WhatsApp</h2></div></div><p>Confirma tus datos y registra el teléfono donde recibirás el código temporal al iniciar sesión.</p>
           <label>Correo electrónico<input v-model.trim="login.email" type="email" autocomplete="email" required /></label>
           <label>Contraseña<input v-model="login.password" type="password" autocomplete="current-password" required /></label>
-          <label>Teléfono con lada de país<input v-model.trim="login.phone" type="tel" autocomplete="tel" inputmode="tel" required minlength="10" maxlength="25" placeholder="521234567890" /><small>En México puedes escribir 10 dígitos; para otros países incluye la lada.</small></label>
+          <label>Teléfono con lada de país<input class="phone-entry" v-model.trim="login.phone" type="tel" autocomplete="tel" inputmode="tel" required minlength="10" maxlength="25" placeholder="+52 55 1234 5678" /><small>En México puedes escribir 10 dígitos; para otros países incluye la lada.</small></label>
+          <div class="otp-assurance"><span aria-hidden="true">✓</span><p>El teléfono se verificará con un código de un solo uso que vence en 5 minutos.</p></div>
           <button class="primary" :disabled="busy">{{ busy ? 'Enviando código…' : 'Verificar teléfono' }}</button>
+          <button class="recovery-link otp-back" type="button" :disabled="busy" @click="backToCredentials">Volver al inicio de sesión</button>
         </form>
-        <form v-else-if="mode === 'login' && loginStage === 'otp'" @submit.prevent="submitOtp">
-          <h2>Verifica tu inicio de sesión</h2><p>Escribe el código de 6 dígitos enviado a {{ challenge?.phone }}. Vence en {{ Math.ceil((challenge?.expiresIn ?? 300) / 60) }} minutos y solo se puede usar una vez.</p>
-          <label>Código de WhatsApp<input v-model.trim="otpCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required placeholder="000000" /></label>
-          <button class="primary" :disabled="busy">{{ busy ? 'Verificando…' : 'Confirmar código y entrar' }}</button>
-          <button type="button" class="recovery-link" :disabled="busy" @click="resendOtp">Reenviar código</button>
+        <form v-else-if="mode === 'login' && loginStage === 'otp'" class="otp-verification-form" @submit.prevent="submitOtp">
+          <div class="otp-heading"><span class="otp-icon otp-icon-whatsapp" aria-hidden="true">◉</span><div><p class="eyebrow">VERIFICACIÓN EN DOS PASOS · PASO 2 DE 2</p><h2>Confirma que eres tú</h2></div></div>
+          <p>Enviamos un código de acceso a este WhatsApp:</p>
+          <div class="otp-destination"><span class="otp-destination-icon" aria-hidden="true">✆</span><div><small>WHATSAPP VERIFICADO</small><strong>{{ challenge?.phone }}</strong></div></div>
+          <label class="otp-code-label">Código de verificación
+            <div class="otp-input-wrap" :class="{ 'is-complete': otpCode.length === 6 }">
+              <TransitionGroup name="otp-digit" tag="div" class="otp-slots" aria-hidden="true">
+                <span v-for="index in 6" :key="`${index}-${otpCode[index - 1] || 'empty'}`" class="otp-slot" :class="{ 'is-filled': !!otpCode[index - 1], 'is-current': otpCode.length === index - 1 && otpCode.length < 6 }">{{ otpCode[index - 1] }}</span>
+              </TransitionGroup>
+              <input class="otp-native-input" v-model.trim="otpCode" @input="sanitizeOtp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" required aria-label="Código de verificación de seis dígitos" aria-describedby="otp-code-help" />
+            </div>
+          </label>
+          <div class="otp-progress-note" :class="{ 'is-complete': otpCode.length === 6 }"><span aria-hidden="true">{{ otpCode.length === 6 ? '✓' : '·' }}</span>{{ otpCode.length === 6 ? 'Se capturaron los 6 dígitos. Ya puedes confirmar.' : `${otpCode.length} de 6 dígitos` }}</div>
+          <div id="otp-code-help" class="otp-expiry"><span aria-hidden="true">◷</span>Vence en {{ Math.ceil((challenge?.expiresIn ?? 300) / 60) }} minutos <span class="otp-separator">·</span> un solo uso</div>
+          <button class="primary" :disabled="busy">{{ busy ? 'Verificando…' : 'Verificar y entrar' }}</button>
+          <div class="otp-actions"><span>¿No recibiste el mensaje?</span><button type="button" class="recovery-link" :disabled="busy" @click="resendOtp">Reenviar código</button></div>
+          <button class="recovery-link otp-back" type="button" :disabled="busy" @click="backToCredentials">Usar otra cuenta</button>
         </form>
         <form v-else @submit.prevent="submitRegistration">
           <div class="registration-mode" role="group" aria-label="Tipo de cuenta"><button type="button" :class="{ active: registerKind === 'workshop' }" @click="registerKind = 'workshop'">Cuenta de taller</button><button type="button" :class="{ active: registerKind === 'customer' }" @click="registerKind = 'customer'">Soy cliente</button></div>
