@@ -1,10 +1,13 @@
+from datetime import datetime, timedelta, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response
 
 from app.dependencies import current_user, require_admin_user, require_csrf, require_roles
 from app.repositories import Repositories, get_repositories
 from app.schemas import CustomerInput, CustomerStatusInput, CustomerUpdateInput, MembershipInput, MembershipStatusInput, RoleUpdateInput, VehicleInput, VehicleUpdateInput, WorkshopInput, WorkshopStatusInput, WorkshopUpdateInput, decode_photo_data_url
-from shared.db.models import Customer, Membership, User, Vehicle, Workshop
+from app.security import hash_customer_registration_token, new_customer_registration_token
+from shared.db.models import Customer, CustomerRegistrationInvitation, Membership, User, Vehicle, Workshop
 
 router = APIRouter(tags=["Talleres y clientes"])
 
@@ -269,6 +272,47 @@ def list_customers(
         }
         for item in repos.customers.list_by_workshop(workshop_id)
     ]
+
+
+@router.post("/workshops/{workshop_id}/customers/{customer_id}/registration-invitation", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_csrf)])
+def create_customer_registration_invitation(
+    workshop_id: str,
+    customer_id: str,
+    response: Response,
+    membership: Membership = Depends(require_roles("admin", "reception")),
+    repos: Repositories = Depends(get_repositories),
+):
+    """Emite una invitación de un solo uso para que un cliente active su acceso."""
+    if membership.workshop_id != workshop_id:
+        raise HTTPException(status_code=403, detail="El taller indicado no corresponde a tu sesión autorizada.")
+    customer = repos.customers.get_by_id(workshop_id, customer_id)
+    if not customer or not customer.is_active:
+        raise HTTPException(status_code=404, detail="No encontramos un cliente activo en este taller.")
+    if not customer.email:
+        raise HTTPException(status_code=409, detail="Agrega un correo al registro antes de generar la invitación.")
+    if repos.auth.find_user_by_email(customer.email.strip().lower()):
+        raise HTTPException(status_code=409, detail="Este correo ya tiene una cuenta; debe iniciar sesión.")
+
+    now = datetime.now(timezone.utc)
+    token = new_customer_registration_token()
+    repos.auth.invalidate_customer_invitations(workshop_id, customer_id, now)
+    repos.auth.add_customer_invitation(
+        CustomerRegistrationInvitation(
+            workshop_id=workshop_id,
+            customer_id=customer_id,
+            issued_by_user_id=membership.user_id,
+            token_hash=hash_customer_registration_token(token),
+            expires_at=now + timedelta(hours=48),
+        )
+    )
+    repos.commit()
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    return {
+        "invitation_code": token,
+        "expires_at": (now + timedelta(hours=48)).isoformat(),
+        "message": "Comparte este código con el cliente por un canal confiable. Solo se mostrará ahora y vence en 48 horas.",
+    }
 
 
 @router.patch("/workshops/{workshop_id}/customers/{customer_id}", dependencies=[Depends(require_csrf)])

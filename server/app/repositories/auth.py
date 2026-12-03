@@ -1,8 +1,9 @@
 from datetime import datetime
 
+from sqlalchemy import update
 from sqlalchemy.orm import Session, joinedload
 
-from shared.db.models import Membership, User, UserSession
+from shared.db.models import CustomerRegistrationInvitation, Membership, User, UserSession
 
 
 class AuthRepository:
@@ -43,3 +44,36 @@ class AuthRepository:
 
     def update_password_hash(self, user: User, password_hash: str) -> None:
         user.password_hash = password_hash
+
+    def add_customer_invitation(self, invitation: CustomerRegistrationInvitation) -> CustomerRegistrationInvitation:
+        self.db.add(invitation)
+        self.db.flush()
+        return invitation
+
+    def invalidate_customer_invitations(self, workshop_id: str, customer_id: str, used_at: datetime) -> None:
+        self.db.query(CustomerRegistrationInvitation).filter(
+            CustomerRegistrationInvitation.workshop_id == workshop_id,
+            CustomerRegistrationInvitation.customer_id == customer_id,
+            CustomerRegistrationInvitation.used_at.is_(None),
+        ).update({CustomerRegistrationInvitation.used_at: used_at}, synchronize_session=False)
+
+    def get_customer_invitation(self, token_hash: str) -> CustomerRegistrationInvitation | None:
+        return (
+            self.db.query(CustomerRegistrationInvitation)
+            .options(joinedload(CustomerRegistrationInvitation.customer), joinedload(CustomerRegistrationInvitation.workshop))
+            .filter(CustomerRegistrationInvitation.token_hash == token_hash)
+            .first()
+        )
+
+    def consume_customer_invitation(self, invitation_id: str, now: datetime) -> bool:
+        result = self.db.execute(
+            update(CustomerRegistrationInvitation)
+            .where(
+                CustomerRegistrationInvitation.id == invitation_id,
+                CustomerRegistrationInvitation.used_at.is_(None),
+                CustomerRegistrationInvitation.expires_at > now,
+            )
+            .values(used_at=now)
+            .execution_options(synchronize_session=False)
+        )
+        return result.rowcount == 1

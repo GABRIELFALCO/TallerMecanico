@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.exc import IntegrityError
@@ -7,7 +7,7 @@ from app.config import get_settings
 from app.dependencies import current_user, require_csrf
 from app.repositories import Repositories, get_repositories
 from app.schemas import CustomerAccountRegisterInput, LoginInput, MeView, MembershipView, RegisterInput
-from app.security import create_session_token, hash_password, needs_rehash, new_csrf_token, new_session_id, verify_password
+from app.security import create_session_token, hash_customer_registration_token, hash_password, needs_rehash, new_csrf_token, new_session_id, verify_password
 from shared.db.models import User, UserSession, Workshop, Membership
 
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
@@ -99,25 +99,30 @@ def register_customer_account(
 ):
     """Crea acceso de cliente para un registro activo ya existente en un taller."""
     email = str(payload.email).lower()
-    if repos.auth.find_user_by_email(email):
-        raise HTTPException(status_code=409, detail="Ya existe una cuenta con este correo. Inicia sesión o usa otro correo.")
-
-    workshop = repos.workshops.find_by_tax_id(payload.workshop_tax_id)
-    if not workshop:
-        raise HTTPException(status_code=404, detail="No encontramos un taller activo con ese RFC.")
-    if not workshop.is_active:
-        raise HTTPException(status_code=403, detail="El taller está inactivo. Solicita ayuda al administrador.")
-
-    customer = repos.customers.find_by_email(workshop.id, email)
-    if not customer:
-        raise HTTPException(
-            status_code=404,
-            detail="No encontramos una ficha de cliente con ese correo en el taller identificado por el RFC. Verifica ambos datos con recepción.",
-        )
-    if not customer.is_active:
-        raise HTTPException(status_code=403, detail="Tu registro de cliente está deshabilitado. Contacta al taller.")
-    if customer.name.casefold() != payload.full_name.casefold():
-        raise HTTPException(status_code=409, detail="El nombre no coincide con el registro de cliente del taller.")
+    invalid_invitation = HTTPException(
+        status_code=400,
+        detail="El código de invitación no es válido o venció. Solicita uno nuevo al taller.",
+    )
+    invitation = repos.auth.get_customer_invitation(hash_customer_registration_token(payload.invitation_code))
+    if not invitation or invitation.used_at is not None:
+        raise invalid_invitation
+    expires_at = invitation.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
+    customer = invitation.customer
+    workshop = invitation.workshop
+    if (
+        expires_at <= now
+        or not workshop.is_active
+        or not customer.is_active
+        or customer.workshop_id != invitation.workshop_id
+        or customer.email is None
+        or customer.email.strip().lower() != email
+        or customer.name.casefold() != payload.full_name.casefold()
+        or repos.auth.find_user_by_email(email)
+    ):
+        raise invalid_invitation
 
     customer_role = repos.roles.get_by_code("customer")
     if not customer_role:
@@ -125,12 +130,15 @@ def register_customer_account(
 
     user = User(full_name=customer.name, email=email, password_hash=hash_password(payload.password), is_verified=True)
     try:
+        if not repos.auth.consume_customer_invitation(invitation.id, now):
+            repos.rollback()
+            raise invalid_invitation
         repos.auth.add_user(user)
         repos.workshops.add_membership(Membership(user_id=user.id, workshop_id=workshop.id, role_id=customer_role.id, is_active=True))
         repos.commit()
     except IntegrityError:
         repos.rollback()
-        raise HTTPException(status_code=409, detail="No se pudo crear la cuenta porque el correo ya está registrado.")
+        raise invalid_invitation
 
     set_session_cookies(response, user, repos, request.headers.get("user-agent"))
     return me_view(user, repos)

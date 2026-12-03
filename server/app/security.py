@@ -46,6 +46,14 @@ def new_csrf_token() -> str:
     return secrets.token_urlsafe(32)
 
 
+def new_customer_registration_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def hash_customer_registration_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
 def csrf_matches(cookie_token: str | None, header_token: str | None) -> bool:
     if not cookie_token or not header_token:
         return False

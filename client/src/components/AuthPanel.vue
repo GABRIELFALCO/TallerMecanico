@@ -11,7 +11,7 @@ const busy = ref(false)
 const login = reactive({ email: '', password: '' })
 const emptyAddress = (): WorkshopAddress => ({ state: '', municipality: '', locality: '', colony: '', postal_code: '' })
 const register = reactive({ fullName: '', workshopName: '', workshopTaxId: '', email: '', password: '', confirmation: '', address: emptyAddress() })
-const customerRegister = reactive({ fullName: '', workshopTaxId: '', email: '', password: '', confirmation: '' })
+const customerRegister = reactive({ fullName: '', invitationCode: '', email: '', password: '', confirmation: '' })
 const registerStep = computed(() => {
   if (!register.fullName.trim() || !register.workshopName.trim() || !register.workshopTaxId.trim()) return 1
   return Object.values(register.address).every((value) => value.trim()) ? 3 : 2
@@ -54,7 +54,7 @@ async function submitCustomerRegister() {
   }
   busy.value = true
   try {
-    const user = await tallerMecanicoFacade.createCustomerAccount(customerRegister.fullName, customerRegister.email, customerRegister.password, customerRegister.workshopTaxId)
+    const user = await tallerMecanicoFacade.createCustomerAccount(customerRegister.fullName, customerRegister.email, customerRegister.password, customerRegister.invitationCode)
     emit('authenticated', user)
     emit('notice', 'success', 'Acceso de cliente creado correctamente.')
   } catch (error) {
@@ -105,10 +105,10 @@ async function submitRegistration() {
           <div v-else>
             <h2>Activa tu acceso de cliente</h2><p>Usa los datos con los que el taller registró tu ficha.</p>
             <label>Nombre completo<input v-model.trim="customerRegister.fullName" required minlength="5" pattern="[A-Za-zÁÉÍÓÚÜÑáéíóúüñ' -]+" placeholder="Nombre y apellidos" /></label>
-            <label>RFC del taller<input v-model.trim="customerRegister.workshopTaxId" required minlength="12" maxlength="13" pattern="[A-Za-zÑñ&]{3,4}[0-9]{6}[A-Za-z0-9]{3}" placeholder="ABC010203AB1" style="text-transform: uppercase" /><small>Usa el RFC del mismo taller donde registraron tu ficha.</small></label>
+            <label>Código de invitación<input v-model.trim="customerRegister.invitationCode" required minlength="32" maxlength="128" autocomplete="one-time-code" placeholder="Pide el código en tu taller" /><small>El código es personal, de un solo uso y vence en 48 horas.</small></label>
             <label>Correo electrónico<input v-model.trim="customerRegister.email" type="email" autocomplete="email" required placeholder="El correo registrado por el taller" /></label>
             <div class="field-grid"><label>Contraseña<input v-model="customerRegister.password" type="password" autocomplete="new-password" required minlength="12" placeholder="12 caracteres mínimo" /></label><label>Confirmar contraseña<input v-model="customerRegister.confirmation" type="password" autocomplete="new-password" required placeholder="Repite tu contraseña" /></label></div>
-            <p class="auth-help">Debe existir una ficha activa con el mismo nombre y correo en ese taller. El correo se compara sin distinguir mayúsculas; no se crea un registro duplicado.</p>
+            <p class="auth-help">Solicita el código a recepción o administración. El nombre y correo deben coincidir con la ficha a la que se emitió.</p>
             <button class="primary" :disabled="busy">{{ busy ? 'Creando…' : 'Crear acceso de cliente' }}</button>
           </div>
         </form>

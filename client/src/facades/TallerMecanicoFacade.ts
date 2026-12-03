@@ -30,8 +30,8 @@ export class TallerMecanicoFacade {
     return backendApi.register(fullName, email, password, workshopName, workshopTaxId, address.state, address.municipality, address.locality, address.colony, address.postal_code)
   }
 
-  createCustomerAccount(fullName: string, email: string, password: string, workshopTaxId: string): Promise<User> {
-    return backendApi.registerCustomerAccount(fullName, email, password, workshopTaxId)
+  createCustomerAccount(fullName: string, email: string, password: string, invitationCode: string): Promise<User> {
+    return backendApi.registerCustomerAccount(fullName, email, password, invitationCode)
   }
 
   signOut(): Promise<{ message: string }> {
@@ -80,6 +80,10 @@ export class TallerMecanicoFacade {
 
   listCustomers(workshopId: string): Promise<Customer[]> {
     return backendApi.customers(workshopId)
+  }
+
+  createCustomerRegistrationInvitation(workshopId: string, customerId: string): Promise<{ invitation_code: string; expires_at: string; message: string }> {
+    return backendApi.createCustomerRegistrationInvitation(workshopId, customerId)
   }
 
   updateCustomer(workshopId: string, customerId: string, fullName: string, phone: string, email: string): Promise<Customer> {

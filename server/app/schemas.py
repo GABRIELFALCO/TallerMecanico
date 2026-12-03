@@ -108,7 +108,7 @@ class CustomerAccountRegisterInput(BaseModel):
     full_name: str = Field(min_length=5, max_length=120)
     email: EmailStr
     password: str = Field(min_length=12, max_length=128)
-    workshop_tax_id: str = Field(min_length=12, max_length=13)
+    invitation_code: str = Field(min_length=32, max_length=128)
 
     @field_validator("full_name")
     @classmethod
@@ -124,11 +124,6 @@ class CustomerAccountRegisterInput(BaseModel):
     @classmethod
     def normalize_customer_email(cls, value: EmailStr) -> str:
         return str(value).strip().lower()
-
-    @field_validator("workshop_tax_id")
-    @classmethod
-    def validate_customer_workshop_tax_id(cls, value: str) -> str:
-        return normalize_rfc(value)
 
     @field_validator("password")
     @classmethod
