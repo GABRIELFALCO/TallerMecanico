@@ -1,4 +1,4 @@
-import type { Customer, PostalCodeLookup, RoleAssignment, User, Vehicle, VehicleDetails, VehicleUpdateDetails, Workshop } from './types'
+import type { Customer, LoginStart, PostalCodeLookup, RoleAssignment, User, Vehicle, VehicleDetails, VehicleUpdateDetails, Workshop } from './types'
 
 // En desarrollo usamos el proxy de Vite (`/api`) para mantener el frontend y
 // la API en el mismo origen. Esto evita que el navegador bloquee las cookies
@@ -57,9 +57,12 @@ async function lookupPostalCode(postalCode: string): Promise<PostalCodeLookup> {
 
 export const api = {
   me: () => request<User>('/auth/me'),
-  login: (email: string, password: string) => request<User>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
-  register: (full_name: string, email: string, password: string, workshop_name: string, workshop_tax_id: string, workshop_state: string, workshop_municipality: string, workshop_locality: string, workshop_colony: string, workshop_postal_code: string) => request<User>('/auth/register', { method: 'POST', body: JSON.stringify({ full_name, email, password, workshop_name, workshop_tax_id, workshop_state, workshop_municipality, workshop_locality, workshop_colony, workshop_postal_code }) }),
-  registerCustomerAccount: (full_name: string, email: string, password: string, invitation_code: string) => request<User>('/auth/register-customer', { method: 'POST', body: JSON.stringify({ full_name, email, password, invitation_code }) }),
+  login: (email: string, password: string) => request<LoginStart>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  enrollWhatsapp: (email: string, password: string, phone: string) => request<LoginStart>('/auth/whatsapp/enroll', { method: 'POST', body: JSON.stringify({ email, password, phone }) }),
+  verifyWhatsapp: (challenge_id: string, code: string) => request<User>('/auth/whatsapp/verify', { method: 'POST', body: JSON.stringify({ challenge_id, code }) }),
+  resendWhatsapp: (challenge_id: string) => request<LoginStart>('/auth/whatsapp/resend', { method: 'POST', body: JSON.stringify({ challenge_id }) }),
+  register: (full_name: string, email: string, password: string, phone: string, workshop_name: string, workshop_tax_id: string, workshop_state: string, workshop_municipality: string, workshop_locality: string, workshop_colony: string, workshop_postal_code: string) => request<LoginStart>('/auth/register', { method: 'POST', body: JSON.stringify({ full_name, email, password, phone, workshop_name, workshop_tax_id, workshop_state, workshop_municipality, workshop_locality, workshop_colony, workshop_postal_code }) }),
+  registerCustomerAccount: (full_name: string, email: string, password: string, invitation_code: string) => request<LoginStart>('/auth/register-customer', { method: 'POST', body: JSON.stringify({ full_name, email, password, invitation_code }) }),
   createCustomerRegistrationInvitation: (workshopId: string, customerId: string) => request<{ invitation_code: string; expires_at: string; message: string }>('/workshops/' + workshopId + '/customers/' + customerId + '/registration-invitation', { method: 'POST' }),
   logout: () => request<{ message: string }>('/auth/logout', { method: 'POST' }),
   workshops: () => request<Workshop[]>('/workshops'),

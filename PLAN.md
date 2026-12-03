@@ -18,6 +18,7 @@
 | Seguridad | Hash de contraseñas Argon2id | ✅ | Contraseñas nunca se guardan en texto plano. | Definir política de cambio / recuperación. |
 | Seguridad | Validación de contraseña | ✅ | Mínimo 12 caracteres, mayúscula, minúscula y número. | Añadir medidor visual de seguridad. |
 | Seguridad | Sesiones autenticadas y revocables | ✅ | Cookie HttpOnly, expiración y registro de sesiones. | Agregar cierre de todas las sesiones. |
+| Seguridad | Segundo factor de acceso con WhatsApp OTP | 🟡 | Mantiene correo y contraseña; agrega OTP de seis dígitos, sesión solo tras verificación, límite independiente de contraseña/OTP/envíos y desbloqueo administrativo. | Configurar credenciales privadas de Meta, aprobar la plantilla y validar envío real en producción. |
 | Seguridad | Protección CSRF y CORS | ✅ | Operaciones de escritura protegidas; origen del frontend restringido. | Configurar HTTPS y `COOKIE_SECURE=true` en producción. |
 | Identidad | Registro de cuenta | ✅ | Crea cuenta, taller inicial y rol de administrador. | Implementar verificación de correo real. |
 | Identidad | Inicio y cierre de sesión | ✅ | Flujo de login, mensajes de error y cierre de sesión. | Añadir recuperación de contraseña. |

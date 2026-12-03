@@ -1,9 +1,11 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from sqlalchemy import update
+from sqlalchemy import case, delete, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, joinedload
 
-from shared.db.models import CustomerRegistrationInvitation, Membership, User, UserSession
+from shared.db.models import AuthRateLimit, CustomerRegistrationInvitation, Membership, User, UserSession, WhatsAppOtpChallenge
 
 
 class AuthRepository:
@@ -44,6 +46,58 @@ class AuthRepository:
 
     def update_password_hash(self, user: User, password_hash: str) -> None:
         user.password_hash = password_hash
+
+    def add_otp_challenge(self, challenge: WhatsAppOtpChallenge) -> WhatsAppOtpChallenge:
+        self.db.add(challenge)
+        self.db.flush()
+        return challenge
+
+    def get_otp_challenge(self, challenge_id: str) -> WhatsAppOtpChallenge | None:
+        return self.db.get(WhatsAppOtpChallenge, challenge_id)
+
+    def invalidate_otp_challenges(self, user_id: str, now: datetime) -> None:
+        self.db.execute(
+            update(WhatsAppOtpChallenge)
+            .where(WhatsAppOtpChallenge.user_id == user_id, WhatsAppOtpChallenge.used_at.is_(None))
+            .values(used_at=now)
+        )
+
+    def get_rate_limit(self, key_hash: str) -> AuthRateLimit | None:
+        return self.db.get(AuthRateLimit, key_hash)
+
+    def increment_rate_limit(
+        self, key_hash: str, now: datetime, window_seconds: int, limit: int, lockout_seconds: int
+    ) -> AuthRateLimit:
+        """Atomically increments a fixed-window counter for supported production databases."""
+        table = AuthRateLimit.__table__
+        reset_before = now - timedelta(seconds=window_seconds)
+        values = {"key_hash": key_hash, "attempts": 1, "window_started_at": now, "blocked_until": None}
+        dialect = self.db.get_bind().dialect.name
+        insert = sqlite_insert(table) if dialect == "sqlite" else pg_insert(table) if dialect == "postgresql" else None
+        if insert is None:
+            raise RuntimeError("La base de datos no admite contadores atómicos para autenticación.")
+        reset = table.c.window_started_at <= reset_before
+        attempts = case((reset, 1), else_=table.c.attempts + 1)
+        blocked_until = case(
+            (reset, None),
+            (table.c.attempts + 1 >= limit, now + timedelta(seconds=lockout_seconds)),
+            else_=table.c.blocked_until,
+        )
+        statement = insert.values(**values).on_conflict_do_update(
+            index_elements=[table.c.key_hash],
+            set_={
+                "attempts": attempts,
+                "window_started_at": case((reset, now), else_=table.c.window_started_at),
+                "blocked_until": blocked_until,
+            },
+        )
+        self.db.execute(statement)
+        self.db.flush()
+        self.db.expire_all()
+        return self.db.get(AuthRateLimit, key_hash)
+
+    def clear_rate_limit(self, key_hash: str) -> None:
+        self.db.execute(delete(AuthRateLimit).where(AuthRateLimit.key_hash == key_hash))
 
     def add_customer_invitation(self, invitation: CustomerRegistrationInvitation) -> CustomerRegistrationInvitation:
         self.db.add(invitation)

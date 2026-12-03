@@ -11,6 +11,11 @@ class Settings(BaseSettings):
     session_hours: int = 8
     cookie_secure: bool = False
     frontend_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    whatsapp_access_token: str = ""
+    whatsapp_phone_number_id: str = ""
+    whatsapp_otp_template: str = "login_otp"
+    whatsapp_template_language: str = "es_MX"
+    whatsapp_graph_api_version: str = "v27.0"
 
     model_config = SettingsConfigDict(env_file=Path(__file__).resolve().parent.parent / ".env", extra="ignore")
 

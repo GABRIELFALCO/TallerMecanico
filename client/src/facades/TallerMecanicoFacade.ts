@@ -1,5 +1,5 @@
 import { api as backendApi, ApiError } from '@/api'
-import type { Customer, PostalCodeLookup, RoleAssignment, User, Vehicle, VehicleDetails, VehicleUpdateDetails, Workshop, WorkshopAddress } from '@/types'
+import type { Customer, LoginStart, PostalCodeLookup, RoleAssignment, User, Vehicle, VehicleDetails, VehicleUpdateDetails, Workshop, WorkshopAddress } from '@/types'
 
 export interface CustomerRegistration {
   fullName: string
@@ -22,15 +22,27 @@ export class TallerMecanicoFacade {
     return backendApi.me()
   }
 
-  signIn(email: string, password: string): Promise<User> {
+  signIn(email: string, password: string): Promise<LoginStart> {
     return backendApi.login(email, password)
   }
 
-  createAccount(fullName: string, email: string, password: string, workshopName: string, workshopTaxId: string, address: WorkshopAddress): Promise<User> {
-    return backendApi.register(fullName, email, password, workshopName, workshopTaxId, address.state, address.municipality, address.locality, address.colony, address.postal_code)
+  enrollWhatsapp(email: string, password: string, phone: string): Promise<LoginStart> {
+    return backendApi.enrollWhatsapp(email, password, phone)
   }
 
-  createCustomerAccount(fullName: string, email: string, password: string, invitationCode: string): Promise<User> {
+  verifyWhatsapp(challengeId: string, code: string): Promise<User> {
+    return backendApi.verifyWhatsapp(challengeId, code)
+  }
+
+  resendWhatsapp(challengeId: string): Promise<LoginStart> {
+    return backendApi.resendWhatsapp(challengeId)
+  }
+
+  createAccount(fullName: string, email: string, password: string, phone: string, workshopName: string, workshopTaxId: string, address: WorkshopAddress): Promise<LoginStart> {
+    return backendApi.register(fullName, email, password, phone, workshopName, workshopTaxId, address.state, address.municipality, address.locality, address.colony, address.postal_code)
+  }
+
+  createCustomerAccount(fullName: string, email: string, password: string, invitationCode: string): Promise<LoginStart> {
     return backendApi.registerCustomerAccount(fullName, email, password, invitationCode)
   }
 

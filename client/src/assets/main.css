@@ -113,3 +113,81 @@ select { width: 100%; min-height: 47px; border: 1px solid #d7dfd9; border-radius
 .theme-dark .my-vehicles-table td strong { color: #e4efe8; }
 .theme-dark .my-vehicles-table td small { color: #9aada4; }
 @media (max-width: 760px) { .my-vehicles-table { min-width: 780px; } }
+
+/* Flujo de alta y confirmación del segundo factor por WhatsApp. */
+.otp-heading { display: flex; align-items: center; gap: 1rem; margin-bottom: .35rem; }
+.otp-heading .eyebrow { margin: 0 0 .35rem; color: #9a7239; font-size: .63rem; }
+.otp-heading h2 { margin: 0; }
+.otp-icon { display: grid; place-items: center; flex: 0 0 52px; width: 52px; height: 52px; border: 1px solid #ead9b9; border-radius: 16px; background: linear-gradient(145deg, #fbf6eb, #f0e2c6); color: #9a702f; font-size: 1.45rem; box-shadow: 0 7px 18px #b68d4c18; }
+.otp-icon-whatsapp { border-color: #cde5d4; background: linear-gradient(145deg, #eff8f0, #d9eee0); color: #27774e; }
+.auth-card .phone-entry { background: #f1f6fb; border-color: #d6e2ef; font-variant-numeric: tabular-nums; }
+.otp-assurance { display: flex; align-items: flex-start; gap: .65rem; padding: .75rem .85rem; border: 1px solid #e2ebe4; border-radius: 9px; background: #f5f8f5; }
+.otp-assurance > span { display: grid; place-items: center; flex: 0 0 22px; height: 22px; border-radius: 50%; background: #dceee0; color: #286d48; font-size: .78rem; font-weight: 800; }
+.otp-assurance p { margin: .05rem 0 0; color: #5d7068; font-size: .78rem; line-height: 1.45; }
+.auth-card .otp-back { justify-self: center; margin-top: .15rem; text-decoration: none; }
+.otp-destination { display: flex; align-items: center; gap: .8rem; padding: .85rem 1rem; border: 1px solid #d8e9dc; border-radius: 10px; background: linear-gradient(110deg, #f2f8f2, #fbfcf9); }
+.otp-destination-icon { display: grid; place-items: center; flex: 0 0 38px; height: 38px; border-radius: 50%; background: #28764e; color: #fff; font-size: 1.05rem; }
+.otp-destination > div { display: grid; gap: .2rem; }
+.otp-destination small { color: #6e8276; font-size: .62rem; font-weight: 700; letter-spacing: .1em; }
+.otp-destination strong { color: #173a35; font-size: .95rem; font-variant-numeric: tabular-nums; }
+.auth-card .otp-code-label { margin-top: .3rem; }
+.auth-card .otp-code-input { width: min(100%, 320px); min-height: 62px; justify-self: center; border: 1px solid #cddbd2; border-radius: 10px; background: #fff; color: #173a4f; font: 600 1.65rem/1 'DM Mono', monospace; letter-spacing: .63em; text-align: center; text-indent: .63em; font-variant-numeric: tabular-nums; }
+.auth-card .otp-code-input::placeholder { color: #c1cbc5; opacity: 1; }
+.auth-card .otp-code-input:focus { border-color: #4b8061; box-shadow: 0 0 0 4px #5a8a6922; }
+.otp-expiry { display: flex; align-items: center; justify-content: center; gap: .45rem; margin-top: -.55rem; color: #74817a; font-size: .77rem; }
+.otp-expiry > span:first-child { color: #a67c3c; font-size: 1rem; }
+.otp-separator { color: #b29a75; }
+.otp-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: .35rem; color: #78847e; font-size: .78rem; }
+.otp-actions .recovery-link { font-size: .78rem; }
+.theme-dark .otp-heading h2 { color: #e4efe8; }
+.theme-dark .otp-assurance { border-color: #344c41; background: #23382f; }
+.theme-dark .otp-assurance p, .theme-dark .otp-expiry { color: #a9b8af; }
+.theme-dark .otp-destination { border-color: #345141; background: linear-gradient(110deg, #20392d, #24332e); }
+.theme-dark .otp-destination strong { color: #e0eee4; }
+.theme-dark .otp-destination small { color: #a3b9aa; }
+.theme-dark .auth-card .otp-code-input { border-color: #40574c; background: #1d2d2b; color: #e8f1eb; }
+@media (max-width: 560px) { .otp-heading { gap: .7rem; }.otp-icon { flex-basis: 44px; width: 44px; height: 44px; border-radius: 13px; }.otp-heading .eyebrow { font-size: .55rem; }.auth-card .otp-code-input { min-height: 56px; font-size: 1.45rem; letter-spacing: .52em; text-indent: .52em; } }
+.auth-card .otp-verification-form { position: relative; isolation: isolate; overflow: hidden; padding: clamp(1.25rem, 4vw, 2rem); border: 1px solid #ffffff38; border-radius: 22px; background: linear-gradient(145deg, #1b4358e8, #102a3ce8); box-shadow: 0 28px 72px #0d26352e, inset 0 1px #ffffff25; backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); }
+.otp-verification-form::before { content: ''; position: absolute; z-index: -1; top: -90px; right: -70px; width: 230px; height: 230px; border: 1px solid #ffffff1e; border-radius: 50%; box-shadow: 0 0 0 22px #ffffff08, 0 0 0 45px #ffffff05; pointer-events: none; }
+.otp-verification-form > * { position: relative; }
+.otp-verification-form .otp-heading .eyebrow { color: #e3bd7b; }
+.otp-verification-form .otp-heading h2 { color: #f5f7f3; font-size: 1.9rem; }
+.otp-verification-form > p { color: #c4d4d2; }
+.otp-verification-form .otp-icon-whatsapp { border-color: #c6ebd342; background: linear-gradient(145deg, #7bc998, #397a5a); color: #fff; box-shadow: 0 0 25px #61c78b3b; }
+.otp-verification-form .otp-destination { border-color: #ffffff35; background: #ffffff12; box-shadow: inset 0 1px #ffffff0a; backdrop-filter: blur(12px); }
+.otp-verification-form .otp-destination-icon { border: 1px solid #ffffff44; background: #d7a85b; color: #14384d; }
+.otp-verification-form .otp-destination small { color: #b6cbc5; }
+.otp-verification-form .otp-destination strong { color: #f7faf7; }
+.auth-card .otp-verification-form .otp-code-label { color: #e7efea; }
+.otp-input-wrap { position: relative; width: min(100%, 340px); justify-self: center; margin-top: .2rem; }
+.otp-slots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: clamp(.35rem, 1.5vw, .65rem); }
+.otp-slot { position: relative; display: grid; place-items: center; min-width: 0; height: 58px; border: 1px solid #ffffff40; border-radius: 12px; background: #ffffff13; color: #f6f7f2; font: 600 1.55rem/1 'DM Mono', monospace; box-shadow: inset 0 1px #ffffff10, 0 5px 18px #061b2924; backdrop-filter: blur(12px); transition: border-color .2s ease, background .2s ease, box-shadow .2s ease, transform .2s ease; }
+.otp-slot.is-filled { border-color: #ffffff85; background: #ffffff25; }
+.otp-slot.is-current { border-color: #f2c77e; box-shadow: 0 0 0 3px #f2c77e24, 0 0 24px #efbc6640, inset 0 1px #ffffff44; }
+.otp-slot.is-current::after { content: ''; position: absolute; width: 2px; height: 1.25rem; border-radius: 2px; background: #f4c879; animation: otp-caret-blink 1s steps(2, start) infinite; }
+.otp-digit-enter-active { animation: otp-digit-arrive .34s cubic-bezier(.2, .8, .2, 1) both; }
+.otp-digit-leave-active { position: absolute; }
+.otp-digit-leave-to { opacity: 0; transform: translateY(-8px) scale(.72); }
+.otp-input-wrap:focus-within .otp-slot.is-current { border-color: #ffe0a3; box-shadow: 0 0 0 3px #f2c77e34, 0 0 30px #efbc6657, inset 0 1px #ffffff55; }
+.otp-input-wrap.is-complete .otp-slot { border-color: #7ad19c; background: #5abb7d29; box-shadow: 0 0 16px #58c7802c, inset 0 1px #ffffff20; }
+.otp-input-wrap.is-complete .otp-slot.is-filled { animation: otp-slot-complete .5s ease both; }
+.otp-native-input { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; border-radius: 12px; outline: 0; background: transparent; color: transparent; caret-color: transparent; font-size: 16px; letter-spacing: normal; text-indent: 0; opacity: .015; cursor: text; }
+.otp-native-input:focus { border: 0; box-shadow: none; }
+.otp-progress-note { display: flex; justify-content: center; align-items: center; gap: .4rem; margin-top: -.6rem; color: #acc0bc; font-size: .76rem; }
+.otp-progress-note > span { color: #f1c576; font-size: 1.15rem; line-height: 1; }
+.otp-progress-note.is-complete { color: #b9e4c4; animation: otp-note-appear .25s ease-out both; }
+.otp-progress-note.is-complete > span { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #4fae70; color: #fff; font-size: .7rem; }
+.otp-expiry { color: #b3c6c1; }
+.otp-expiry > span:first-child { color: #f0c477; }
+.otp-verification-form .primary { border: 1px solid #ffffff36; background: linear-gradient(110deg, #e3b667, #f0ce8a); color: #18364a; box-shadow: 0 10px 24px #071d2a36, inset 0 1px #ffffff70; transition: transform .18s ease, box-shadow .18s ease, filter .18s ease; }
+.otp-verification-form .primary:hover:not(:disabled) { background: linear-gradient(110deg, #edc77f, #f6dda6); box-shadow: 0 14px 28px #071d2a4a, 0 0 26px #edc77f35; filter: saturate(1.06); transform: translateY(-2px); }
+.otp-verification-form .otp-actions { color: #b4c7c2; }
+.otp-verification-form .recovery-link { color: #f1c77d; }
+.otp-verification-form .recovery-link:hover { color: #ffe3ad; }
+.otp-verification-form .otp-back { color: #cad8d2; }
+@keyframes otp-digit-arrive { 0% { opacity: 0; transform: translateY(8px) scale(.72); filter: blur(5px); } 65% { opacity: 1; transform: translateY(-2px) scale(1.12); filter: blur(0); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes otp-caret-blink { 50% { opacity: 0; } }
+@keyframes otp-slot-complete { 0% { transform: scale(.96); } 55% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@keyframes otp-note-appear { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 560px) { .auth-card .otp-verification-form { padding: 1.2rem 1rem; border-radius: 18px; }.otp-verification-form .otp-heading h2 { font-size: 1.55rem; }.otp-slot { height: 52px; border-radius: 10px; font-size: 1.35rem; }.otp-native-input { border-radius: 10px; } }
+@media (prefers-reduced-motion: reduce) { .otp-digit-enter-active, .otp-digit-leave-to, .otp-progress-note.is-complete, .otp-slot.is-current::after, .otp-input-wrap.is-complete .otp-slot.is-filled { animation: none !important; }.otp-slot, .otp-verification-form .primary { transition: none !important; } }

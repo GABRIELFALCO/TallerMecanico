@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -52,6 +53,18 @@ def new_customer_registration_token() -> str:
 
 def hash_customer_registration_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def new_otp_code() -> str:
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
+def hash_otp_code(challenge_id: str, code: str) -> str:
+    return hmac.new(settings.jwt_secret.encode(), f"otp:{challenge_id}:{code}".encode(), hashlib.sha256).hexdigest()
+
+
+def hash_rate_limit_key(scope: str, value: str) -> str:
+    return hmac.new(settings.jwt_secret.encode(), f"rate:{scope}:{value}".encode(), hashlib.sha256).hexdigest()
 
 
 def csrf_matches(cookie_token: str | None, header_token: str | None) -> bool:
