@@ -61,6 +61,7 @@ class RegisterInput(BaseModel):
     full_name: str = Field(min_length=3, max_length=120)
     email: EmailStr
     password: str = Field(min_length=12, max_length=128)
+    phone: str = Field(min_length=10, max_length=25)
     workshop_name: str = Field(min_length=3, max_length=120)
     workshop_tax_id: str = Field(min_length=12, max_length=13)
     workshop_state: str = Field(min_length=2, max_length=120)
@@ -103,6 +104,16 @@ class RegisterInput(BaseModel):
             raise ValueError("la contraseña debe incluir mayúscula, minúscula y número")
         return value
 
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, value: str) -> str:
+        digits = re.sub(r"\D", "", value)
+        if len(digits) == 10:
+            digits = "52" + digits
+        if not 12 <= len(digits) <= 15:
+            raise ValueError("usa un teléfono con lada de país y de 12 a 15 dígitos")
+        return digits
+
 
 class CustomerAccountRegisterInput(BaseModel):
     full_name: str = Field(min_length=5, max_length=120)
@@ -136,6 +147,46 @@ class CustomerAccountRegisterInput(BaseModel):
 class LoginInput(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
+
+
+class WhatsAppEnrollmentInput(LoginInput):
+    phone: str = Field(min_length=10, max_length=25)
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, value: str) -> str:
+        digits = re.sub(r"\D", "", value)
+        if len(digits) == 10:
+            digits = "52" + digits
+        if not 12 <= len(digits) <= 15:
+            raise ValueError("usa un teléfono con lada de país y de 12 a 15 dígitos")
+        return digits
+
+
+class VerifyWhatsAppInput(BaseModel):
+    challenge_id: str = Field(min_length=36, max_length=36)
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class ResendWhatsAppInput(BaseModel):
+    challenge_id: str = Field(min_length=36, max_length=36)
+
+
+class AdminAuthUnlockInput(BaseModel):
+    email: EmailStr
+    reset_whatsapp: bool = False
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: EmailStr) -> str:
+        return str(value).strip().lower()
+
+
+class LoginStartView(BaseModel):
+    challenge_id: str | None = None
+    masked_phone: str | None = None
+    expires_in: int | None = None
+    requires_phone_enrollment: bool = False
 
 
 class WorkshopInput(BaseModel):

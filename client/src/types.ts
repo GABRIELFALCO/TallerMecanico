@@ -15,6 +15,13 @@ export interface User {
   memberships: Membership[]
 }
 
+export interface LoginStart {
+  challenge_id?: string | null
+  masked_phone?: string | null
+  expires_in?: number | null
+  requires_phone_enrollment: boolean
+}
+
 export interface Workshop {
   id: string
   name: string

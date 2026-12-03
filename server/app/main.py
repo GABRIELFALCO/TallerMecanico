@@ -92,9 +92,28 @@ def ensure_vehicle_columns() -> None:
         connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_vehicles_system_vin ON vehicles(system_vin)"))
 
 
+def ensure_auth_columns() -> None:
+    """Migra el teléfono verificado de MFA en bases existentes sin borrar cuentas."""
+    user_columns = {
+        "whatsapp_phone": "VARCHAR(16)",
+        "whatsapp_phone_verified_at": "TIMESTAMP WITH TIME ZONE",
+    }
+    existing_columns = {column["name"] for column in inspect(engine).get_columns("users")}
+    missing_columns = user_columns.keys() - existing_columns
+    if missing_columns:
+        with engine.begin() as connection:
+            for column in missing_columns:
+                connection.execute(text(f"ALTER TABLE users ADD COLUMN {column} {user_columns[column]}"))
+            # Las cookies emitidas por el login anterior no habían superado MFA.
+            connection.execute(text("UPDATE user_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE revoked_at IS NULL"))
+    with engine.begin() as connection:
+        connection.execute(text("CREATE INDEX IF NOT EXISTS ix_users_whatsapp_phone ON users(whatsapp_phone)"))
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
+    ensure_auth_columns()
     ensure_workshop_columns()
     ensure_vehicle_columns()
     seed_roles()
