@@ -1,4 +1,4 @@
-import type { Customer, LoginStart, PostalCodeLookup, RoleAssignment, User, Vehicle, VehicleDetails, VehicleUpdateDetails, Workshop } from './types'
+import type { Customer, CustomerRegistrationResult, LoginStart, PostalCodeLookup, RoleAssignment, User, Vehicle, VehicleDetails, VehicleUpdateDetails, Workshop } from './types'
 
 // En desarrollo usamos el proxy de Vite (`/api`) para mantener el frontend y
 // la API en el mismo origen. Esto evita que el navegador bloquee las cookies
@@ -58,11 +58,10 @@ async function lookupPostalCode(postalCode: string): Promise<PostalCodeLookup> {
 export const api = {
   me: () => request<User>('/auth/me'),
   login: (email: string, password: string) => request<LoginStart>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
-  enrollWhatsapp: (email: string, password: string, phone: string) => request<LoginStart>('/auth/whatsapp/enroll', { method: 'POST', body: JSON.stringify({ email, password, phone }) }),
-  verifyWhatsapp: (challenge_id: string, code: string) => request<User>('/auth/whatsapp/verify', { method: 'POST', body: JSON.stringify({ challenge_id, code }) }),
-  resendWhatsapp: (challenge_id: string) => request<LoginStart>('/auth/whatsapp/resend', { method: 'POST', body: JSON.stringify({ challenge_id }) }),
+  enrollPattern: (challenge_id: string, pattern: string, pattern_confirmation: string) => request<User>('/auth/pattern/enroll', { method: 'POST', body: JSON.stringify({ challenge_id, pattern, pattern_confirmation }) }),
+  verifyPattern: (challenge_id: string, pattern: string) => request<User>('/auth/pattern/verify', { method: 'POST', body: JSON.stringify({ challenge_id, pattern }) }),
   register: (full_name: string, email: string, password: string, phone: string, workshop_name: string, workshop_tax_id: string, workshop_state: string, workshop_municipality: string, workshop_locality: string, workshop_colony: string, workshop_postal_code: string) => request<LoginStart>('/auth/register', { method: 'POST', body: JSON.stringify({ full_name, email, password, phone, workshop_name, workshop_tax_id, workshop_state, workshop_municipality, workshop_locality, workshop_colony, workshop_postal_code }) }),
-  registerCustomerAccount: (full_name: string, email: string, password: string, invitation_code: string) => request<LoginStart>('/auth/register-customer', { method: 'POST', body: JSON.stringify({ full_name, email, password, invitation_code }) }),
+  activateCustomerAccount: (email: string, password: string, activation_code: string) => request<LoginStart>('/auth/activate-customer', { method: 'POST', body: JSON.stringify({ email, password, activation_code }) }),
   createCustomerRegistrationInvitation: (workshopId: string, customerId: string) => request<{ invitation_code: string; expires_at: string; message: string }>('/workshops/' + workshopId + '/customers/' + customerId + '/registration-invitation', { method: 'POST' }),
   logout: () => request<{ message: string }>('/auth/logout', { method: 'POST' }),
   workshops: () => request<Workshop[]>('/workshops'),
@@ -74,7 +73,8 @@ export const api = {
   roleAssignments: (workshopId: string) => request<RoleAssignment[]>(`/workshops/${workshopId}/role-assignments`),
   updateRole: (workshopId: string, membershipId: string, role: string) => request<{ message: string }>(`/workshops/${workshopId}/members/${membershipId}/role`, { method: 'PATCH', body: JSON.stringify({ role }) }),
   updateMemberStatus: (workshopId: string, membershipId: string, isActive: boolean) => request<{ message: string }>(`/workshops/${workshopId}/members/${membershipId}/status`, { method: 'PATCH', body: JSON.stringify({ is_active: isActive }) }),
-  createCustomer: (workshopId: string, full_name: string, phone: string, email: string) => request<{ message: string }>(`/workshops/${workshopId}/customers`, { method: 'POST', body: JSON.stringify({ full_name, phone, email, confirm_registration: true }) }),
+  resetMemberPattern: (workshopId: string, email: string) => request<{ message: string }>(`/workshops/${workshopId}/auth/unlock`, { method: 'POST', body: JSON.stringify({ email, reset_pattern: true }) }),
+  createCustomer: (workshopId: string, full_name: string, phone: string, email: string) => request<CustomerRegistrationResult>(`/workshops/${workshopId}/customers`, { method: 'POST', body: JSON.stringify({ full_name, phone, email, confirm_registration: true }) }),
   customers: (workshopId: string) => request<Customer[]>(`/workshops/${workshopId}/customers`),
   updateCustomer: (workshopId: string, customerId: string, full_name: string, phone: string, email: string) => request<Customer>(`/workshops/${workshopId}/customers/${customerId}`, { method: 'PATCH', body: JSON.stringify({ full_name, phone, email, confirm_update: true }) }),
   updateCustomerStatus: (workshopId: string, customerId: string, isActive: boolean) => request<{ message: string; is_active: boolean }>(`/workshops/${workshopId}/customers/${customerId}/status`, { method: 'PATCH', body: JSON.stringify({ is_active: isActive }) }),

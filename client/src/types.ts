@@ -17,9 +17,9 @@ export interface User {
 
 export interface LoginStart {
   challenge_id?: string | null
-  masked_phone?: string | null
   expires_in?: number | null
-  requires_phone_enrollment: boolean
+  requires_pattern_enrollment?: boolean
+  requires_pattern?: boolean
 }
 
 export interface Workshop {
@@ -46,6 +46,18 @@ export interface Customer {
   is_active: boolean
   workshop: WorkshopSnapshot
   message?: string
+}
+
+export interface CustomerRegistrationResult {
+  id: string
+  full_name: string
+  phone: string
+  email: string
+  contacts: number
+  account_created: boolean
+  activation_code: string | null
+  expires_at: string | null
+  message: string
 }
 
 export interface Vehicle {

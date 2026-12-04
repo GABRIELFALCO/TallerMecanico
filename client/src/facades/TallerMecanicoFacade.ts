@@ -1,5 +1,5 @@
 import { api as backendApi, ApiError } from '@/api'
-import type { Customer, LoginStart, PostalCodeLookup, RoleAssignment, User, Vehicle, VehicleDetails, VehicleUpdateDetails, Workshop, WorkshopAddress } from '@/types'
+import type { Customer, CustomerRegistrationResult, LoginStart, PostalCodeLookup, RoleAssignment, User, Vehicle, VehicleDetails, VehicleUpdateDetails, Workshop, WorkshopAddress } from '@/types'
 
 export interface CustomerRegistration {
   fullName: string
@@ -26,24 +26,20 @@ export class TallerMecanicoFacade {
     return backendApi.login(email, password)
   }
 
-  enrollWhatsapp(email: string, password: string, phone: string): Promise<LoginStart> {
-    return backendApi.enrollWhatsapp(email, password, phone)
+  enrollPattern(challengeId: string, pattern: string, confirmation: string): Promise<User> {
+    return backendApi.enrollPattern(challengeId, pattern, confirmation)
   }
 
-  verifyWhatsapp(challengeId: string, code: string): Promise<User> {
-    return backendApi.verifyWhatsapp(challengeId, code)
-  }
-
-  resendWhatsapp(challengeId: string): Promise<LoginStart> {
-    return backendApi.resendWhatsapp(challengeId)
+  verifyPattern(challengeId: string, pattern: string): Promise<User> {
+    return backendApi.verifyPattern(challengeId, pattern)
   }
 
   createAccount(fullName: string, email: string, password: string, phone: string, workshopName: string, workshopTaxId: string, address: WorkshopAddress): Promise<LoginStart> {
     return backendApi.register(fullName, email, password, phone, workshopName, workshopTaxId, address.state, address.municipality, address.locality, address.colony, address.postal_code)
   }
 
-  createCustomerAccount(fullName: string, email: string, password: string, invitationCode: string): Promise<LoginStart> {
-    return backendApi.registerCustomerAccount(fullName, email, password, invitationCode)
+  activateCustomerAccount(email: string, password: string, activationCode: string): Promise<LoginStart> {
+    return backendApi.activateCustomerAccount(email, password, activationCode)
   }
 
   signOut(): Promise<{ message: string }> {
@@ -86,7 +82,11 @@ export class TallerMecanicoFacade {
     return backendApi.updateMemberStatus(workshopId, membershipId, isActive)
   }
 
-  registerCustomer(workshopId: string, registration: CustomerRegistration): Promise<{ message: string }> {
+  resetMemberPattern(workshopId: string, email: string): Promise<{ message: string }> {
+    return backendApi.resetMemberPattern(workshopId, email)
+  }
+
+  registerCustomer(workshopId: string, registration: CustomerRegistration): Promise<CustomerRegistrationResult> {
     return backendApi.createCustomer(workshopId, registration.fullName, registration.phone, registration.email)
   }
 

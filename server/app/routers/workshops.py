@@ -2,14 +2,65 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import Response
+from sqlalchemy.exc import IntegrityError
 
 from app.dependencies import current_user, require_admin_user, require_csrf, require_roles
 from app.repositories import Repositories, get_repositories
 from app.schemas import CustomerInput, CustomerStatusInput, CustomerUpdateInput, MembershipInput, MembershipStatusInput, RoleUpdateInput, VehicleInput, VehicleUpdateInput, WorkshopInput, WorkshopStatusInput, WorkshopUpdateInput, decode_photo_data_url
-from app.security import hash_customer_registration_token, new_customer_registration_token
+from app.security import hash_customer_registration_token, hash_password, new_customer_registration_token
+from app.services.rate_limit import normalize_phone
 from shared.db.models import Customer, CustomerRegistrationInvitation, Membership, User, Vehicle, Workshop
 
 router = APIRouter(tags=["Talleres y clientes"])
+
+
+def provision_customer_access(workshop_id: str, customer: Customer, issued_by_user_id: str, repos: Repositories) -> tuple[User, str | None, datetime | None]:
+    """Asocia la ficha a una cuenta de cliente y emite activación si sigue pendiente."""
+    customer_role = repos.roles.get_by_code("customer")
+    if not customer_role:
+        raise HTTPException(status_code=500, detail="No se configuró el rol Cliente del sistema.")
+    email = (customer.email or "").strip().lower()
+    if not email:
+        raise HTTPException(status_code=409, detail="El cliente requiere un correo para activar su cuenta.")
+    user = repos.auth.find_user_by_email(email)
+    if user and not user.is_active:
+        raise HTTPException(status_code=409, detail="El correo pertenece a una cuenta desactivada. Contacta a administración.")
+    if user and not user.is_verified and customer.user_id != user.id:
+        raise HTTPException(status_code=409, detail="El correo ya está asociado a una cuenta pendiente. Usa otro correo o contacta a administración.")
+    if not user:
+        user = User(
+            full_name=customer.name,
+            email=email,
+            password_hash=hash_password(new_customer_registration_token()),
+            is_verified=False,
+            whatsapp_phone=normalize_phone(customer.phone),
+        )
+        repos.auth.add_user(user)
+
+    membership = repos.workshops.find_membership(user.id, workshop_id)
+    if membership and membership.role.code != "customer":
+        raise HTTPException(status_code=409, detail="El correo ya tiene otro rol asignado en este taller.")
+    if membership:
+        membership.is_active = customer.is_active
+    else:
+        repos.workshops.add_membership(Membership(user_id=user.id, workshop_id=workshop_id, role_id=customer_role.id, is_active=customer.is_active))
+    repos.customers.link_user(customer, user.id)
+
+    if user.is_verified:
+        return user, None, None
+
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(hours=48)
+    token = new_customer_registration_token()
+    repos.auth.invalidate_customer_invitations(workshop_id, customer.id, now)
+    repos.auth.add_customer_invitation(CustomerRegistrationInvitation(
+        workshop_id=workshop_id,
+        customer_id=customer.id,
+        issued_by_user_id=issued_by_user_id,
+        token_hash=hash_customer_registration_token(token),
+        expires_at=expires_at,
+    ))
+    return user, token, expires_at
 
 
 @router.get("/workshops")
@@ -221,6 +272,7 @@ def update_member_status(
 def create_customer(
     workshop_id: str,
     payload: CustomerInput,
+    response: Response,
     membership: Membership = Depends(require_roles("admin", "reception")),
     repos: Repositories = Depends(get_repositories),
 ):
@@ -238,9 +290,32 @@ def create_customer(
     if duplicate_email:
         raise HTTPException(status_code=409, detail="Ya existe un cliente con ese correo en este taller.")
     customer = Customer(workshop_id=workshop_id, name=payload.full_name, phone=phone, email=normalized_email)
-    repos.customers.add(customer)
-    repos.commit()
-    return {"id": customer.id, "full_name": customer.name, "phone": customer.phone, "email": customer.email, "contacts": 2, "message": "Cliente registrado correctamente."}
+    try:
+        repos.customers.add(customer)
+        account_created = repos.auth.find_user_by_email(normalized_email) is None
+        _, activation_code, expires_at = provision_customer_access(workshop_id, customer, membership.user_id, repos)
+        repos.commit()
+    except HTTPException:
+        repos.rollback()
+        raise
+    except IntegrityError:
+        repos.rollback()
+        raise HTTPException(status_code=409, detail="No se pudo registrar el cliente porque el correo o teléfono ya están asociados a otra cuenta.")
+    result = {
+        "id": customer.id,
+        "full_name": customer.name,
+        "phone": customer.phone,
+        "email": customer.email,
+        "contacts": 2,
+        "account_created": account_created,
+        "activation_code": activation_code,
+        "expires_at": expires_at.isoformat() if expires_at else None,
+        "message": "Cliente y cuenta registrados correctamente." if activation_code else "Cliente asociado a su cuenta existente.",
+    }
+    if activation_code:
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+    return result
 
 
 @router.get("/workshops/{workshop_id}/customers")
@@ -290,28 +365,24 @@ def create_customer_registration_invitation(
         raise HTTPException(status_code=404, detail="No encontramos un cliente activo en este taller.")
     if not customer.email:
         raise HTTPException(status_code=409, detail="Agrega un correo al registro antes de generar la invitación.")
-    if repos.auth.find_user_by_email(customer.email.strip().lower()):
-        raise HTTPException(status_code=409, detail="Este correo ya tiene una cuenta; debe iniciar sesión.")
-
-    now = datetime.now(timezone.utc)
-    token = new_customer_registration_token()
-    repos.auth.invalidate_customer_invitations(workshop_id, customer_id, now)
-    repos.auth.add_customer_invitation(
-        CustomerRegistrationInvitation(
-            workshop_id=workshop_id,
-            customer_id=customer_id,
-            issued_by_user_id=membership.user_id,
-            token_hash=hash_customer_registration_token(token),
-            expires_at=now + timedelta(hours=48),
-        )
-    )
-    repos.commit()
+    try:
+        _, token, expires_at = provision_customer_access(workshop_id, customer, membership.user_id, repos)
+        if not token or not expires_at:
+            repos.commit()
+            raise HTTPException(status_code=409, detail="Este cliente ya activó su cuenta. Puede iniciar sesión con sus credenciales.")
+        repos.commit()
+    except HTTPException:
+        repos.rollback()
+        raise
+    except IntegrityError:
+        repos.rollback()
+        raise HTTPException(status_code=409, detail="No se pudo generar el código. Verifica que el correo no esté asociado con otra cuenta.")
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
     return {
         "invitation_code": token,
-        "expires_at": (now + timedelta(hours=48)).isoformat(),
-        "message": "Comparte este código con el cliente por un canal confiable. Solo se mostrará ahora y vence en 48 horas.",
+        "expires_at": expires_at.isoformat(),
+        "message": "Comparte este código de activación con el cliente por un canal confiable. Solo se mostrará ahora y vence en 48 horas.",
     }
 
 
@@ -336,7 +407,15 @@ def update_customer(
         raise HTTPException(status_code=409, detail="El teléfono ya pertenece a otro cliente de este taller.")
     if duplicate_email:
         raise HTTPException(status_code=409, detail="El correo ya pertenece a otro cliente de este taller.")
-    repos.customers.update(customer, payload.full_name, payload.phone, str(payload.email).lower())
+    normalized_email = str(payload.email).strip().lower()
+    if customer.user_id:
+        linked_user = repos.auth.get_user(customer.user_id)
+        other_user = repos.auth.find_user_by_email(normalized_email)
+        if other_user and other_user.id != customer.user_id:
+            raise HTTPException(status_code=409, detail="El correo ya está asociado a otra cuenta.")
+        if linked_user and not linked_user.is_verified:
+            repos.auth.sync_pending_customer_account(linked_user, payload.full_name, normalized_email, normalize_phone(payload.phone))
+    repos.customers.update(customer, payload.full_name, payload.phone, normalized_email)
     repos.commit()
     return {"id": customer.id, "full_name": customer.name, "phone": customer.phone, "email": customer.email, "is_active": customer.is_active, "message": "Cliente actualizado correctamente."}
 
@@ -354,7 +433,13 @@ def update_customer_status(
     customer = repos.customers.get_by_id(workshop_id, customer_id)
     if not customer:
         raise HTTPException(status_code=404, detail="No encontramos el cliente en este taller.")
+    account_membership = repos.workshops.find_membership(customer.user_id, workshop_id) if customer.user_id else None
+    if payload.is_active and account_membership and not account_membership.user.is_active:
+        raise HTTPException(status_code=409, detail="La cuenta del cliente está desactivada y no puede reactivarse desde esta pantalla.")
     repos.customers.set_active(customer, payload.is_active)
+    if customer.user_id:
+        if account_membership:
+            repos.workshops.set_active(account_membership, payload.is_active)
     repos.commit()
     return {"id": customer.id, "is_active": customer.is_active, "message": "Cliente reactivado correctamente." if payload.is_active else "Cliente deshabilitado correctamente."}
 

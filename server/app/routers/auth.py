@@ -4,11 +4,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.exc import IntegrityError
 
 from app.config import get_settings
-from app.dependencies import current_user, require_admin_user, require_csrf
+from app.dependencies import current_user, require_csrf, require_roles
 from app.repositories import Repositories, get_repositories
-from app.schemas import AdminAuthUnlockInput, CustomerAccountRegisterInput, LoginInput, LoginStartView, MeView, MembershipView, RegisterInput, ResendWhatsAppInput, VerifyWhatsAppInput, WhatsAppEnrollmentInput
+from app.schemas import AdminAuthUnlockInput, CustomerAccountActivationInput, LoginInput, LoginStartView, MeView, MembershipView, PatternChallengeInput, PatternEnrollmentInput, RegisterInput
 from app.security import create_session_token, hash_customer_registration_token, hash_password, needs_rehash, new_csrf_token, new_session_id, verify_password
-from app.services.auth_factor import add_rate_attempt, check_rate_limit, clear_rate_limit, normalize_phone, start_challenge, verify_challenge, now_utc
+from app.services.pattern_auth import begin_pattern_challenge, enroll_pattern, now_utc, verify_pattern
+from app.services.rate_limit import add_rate_attempt, check_rate_limit, clear_rate_limit, normalize_phone
 from shared.db.models import User, UserSession, Workshop, Membership
 
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
@@ -53,6 +54,8 @@ def csrf(response: Response):
 
 @router.post("/register", response_model=LoginStartView, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_csrf)])
 def register(payload: RegisterInput, response: Response, request: Request, repos: Repositories = Depends(get_repositories)):
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
     email = str(payload.email).lower()
     if repos.auth.find_user_by_email(email):
         raise HTTPException(status_code=409, detail="Ya existe una cuenta con este correo. Inicia sesión o usa otro correo.")
@@ -83,7 +86,7 @@ def register(payload: RegisterInput, response: Response, request: Request, repos
         repos.auth.add_user(user)
         repos.workshops.add(workshop)
         repos.workshops.add_membership(Membership(user_id=user.id, workshop_id=workshop.id, role_id=admin_role.id, is_active=True))
-        challenge = start_challenge(repos, user, payload.phone)
+        challenge = begin_pattern_challenge(repos, user)
         repos.commit()
     except IntegrityError:
         repos.rollback()
@@ -91,20 +94,20 @@ def register(payload: RegisterInput, response: Response, request: Request, repos
     return challenge
 
 
-@router.post("/register-customer", response_model=LoginStartView, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_csrf)])
-def register_customer_account(
-    payload: CustomerAccountRegisterInput,
+@router.post("/activate-customer", response_model=LoginStartView, dependencies=[Depends(require_csrf)])
+def activate_customer_account(
+    payload: CustomerAccountActivationInput,
     response: Response,
     request: Request,
     repos: Repositories = Depends(get_repositories),
 ):
-    """Crea acceso de cliente para un registro activo ya existente en un taller."""
+    """Activa una cuenta de cliente y solicita definir el patrón de acceso."""
     email = str(payload.email).lower()
     invalid_invitation = HTTPException(
         status_code=400,
-        detail="El código de invitación no es válido o venció. Solicita uno nuevo al taller.",
+        detail="El código de activación no es válido o venció. Solicita uno nuevo al taller.",
     )
-    invitation = repos.auth.get_customer_invitation(hash_customer_registration_token(payload.invitation_code))
+    invitation = repos.auth.get_customer_invitation(hash_customer_registration_token(payload.activation_code))
     if not invitation or invitation.used_at is not None:
         raise invalid_invitation
     expires_at = invitation.expires_at
@@ -113,6 +116,9 @@ def register_customer_account(
     now = datetime.now(timezone.utc)
     customer = invitation.customer
     workshop = invitation.workshop
+    customer_role = repos.roles.get_by_code("customer")
+    if not customer_role:
+        raise HTTPException(status_code=500, detail="No se configuró el rol Cliente del sistema.")
     if (
         expires_at <= now
         or not workshop.is_active
@@ -120,34 +126,36 @@ def register_customer_account(
         or customer.workshop_id != invitation.workshop_id
         or customer.email is None
         or customer.email.strip().lower() != email
-        or customer.name.casefold() != payload.full_name.casefold()
-        or repos.auth.find_user_by_email(email)
+        or not customer.user_id
     ):
         raise invalid_invitation
-
-    customer_role = repos.roles.get_by_code("customer")
-    if not customer_role:
-        raise HTTPException(status_code=500, detail="No se configuró el rol Cliente del sistema.")
-
+    user = repos.auth.get_user(customer.user_id)
+    member = repos.workshops.find_membership(customer.user_id, workshop.id)
+    if not customer_role or not user or not user.is_active or user.is_verified or not member or not member.is_active or member.role.code != "customer":
+        raise invalid_invitation
+    if not customer.email or customer.email.strip().lower() != email or user.email.strip().lower() != email:
+        raise invalid_invitation
     phone = normalize_phone(customer.phone)
-    user = User(full_name=customer.name, email=email, password_hash=hash_password(payload.password), is_verified=True, whatsapp_phone=phone)
     try:
         if not repos.auth.consume_customer_invitation(invitation.id, now):
             repos.rollback()
             raise invalid_invitation
-        repos.auth.add_user(user)
-        repos.workshops.add_membership(Membership(user_id=user.id, workshop_id=workshop.id, role_id=customer_role.id, is_active=True))
-        challenge = start_challenge(repos, user, phone, now)
+        repos.auth.update_pending_customer_account(user, customer.name, email, phone, hash_password(payload.password))
+        challenge = begin_pattern_challenge(repos, user, now)
         repos.commit()
     except IntegrityError:
         repos.rollback()
         raise invalid_invitation
 
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
     return challenge
 
 
 @router.post("/login", response_model=LoginStartView, dependencies=[Depends(require_csrf)])
 def login(payload: LoginInput, response: Response, request: Request, repos: Repositories = Depends(get_repositories)):
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
     now = now_utc()
     rate_key = check_rate_limit(repos, "password", str(payload.email).lower(), now)
     user = repos.auth.find_user_by_email(str(payload.email).lower())
@@ -163,85 +171,55 @@ def login(payload: LoginInput, response: Response, request: Request, repos: Repo
     repos.auth.clear_rate_limit(rate_key)
     if needs_rehash(user.password_hash):
         user.password_hash = hash_password(payload.password)
-    if not user.whatsapp_phone or not user.whatsapp_phone_verified_at:
-        repos.commit()
-        return {"requires_phone_enrollment": True}
-    challenge = start_challenge(repos, user, user.whatsapp_phone, now)
+    challenge = begin_pattern_challenge(repos, user, now)
     repos.commit()
     return challenge
 
 
-@router.post("/whatsapp/enroll", response_model=LoginStartView, dependencies=[Depends(require_csrf)])
-def enroll_whatsapp(payload: WhatsAppEnrollmentInput, repos: Repositories = Depends(get_repositories)):
-    """Verifica las credenciales existentes y envía el primer factor WhatsApp sin abrir sesión."""
-    now = now_utc()
-    email = str(payload.email).lower()
-    rate_key = check_rate_limit(repos, "password", email, now)
-    user = repos.auth.find_user_by_email(email)
-    if not user or not verify_password(payload.password, user.password_hash):
-        attempts = add_rate_attempt(repos, "password", email, now)
-        repos.commit()
-        if attempts >= 3:
-            raise HTTPException(status_code=429, detail="Correo o contraseña incorrectos. Se bloquearon los intentos durante 15 minutos.")
-        raise HTTPException(status_code=401, detail="Correo o contraseña incorrectos.")
-    if not user.is_active:
-        raise HTTPException(status_code=403, detail="Tu cuenta está desactivada. Contacta al administrador.")
-    if user.whatsapp_phone_verified_at:
-        raise HTTPException(status_code=409, detail="Tu segundo factor ya está configurado. Inicia sesión para recibir un código.")
-    repos.auth.clear_rate_limit(rate_key)
-    user.whatsapp_phone = normalize_phone(payload.phone)
-    try:
-        challenge = start_challenge(repos, user, user.whatsapp_phone, now)
-        repos.commit()
-    except IntegrityError:
-        repos.rollback()
-        raise HTTPException(status_code=409, detail="Ese teléfono ya está asociado con otra cuenta.")
-    return challenge
-
-
-@router.post("/whatsapp/resend", response_model=LoginStartView, dependencies=[Depends(require_csrf)])
-def resend_whatsapp_code(payload: ResendWhatsAppInput, repos: Repositories = Depends(get_repositories)):
-    challenge = repos.auth.get_otp_challenge(payload.challenge_id)
-    if not challenge or challenge.used_at or not challenge.user.whatsapp_phone:
-        raise HTTPException(status_code=400, detail="No se puede reenviar este código. Inicia sesión nuevamente.")
-    if not challenge.user.is_active:
-        raise HTTPException(status_code=403, detail="Tu cuenta está desactivada. Contacta al administrador.")
-    try:
-        result = start_challenge(repos, challenge.user, challenge.user.whatsapp_phone)
-        repos.commit()
-        return result
-    except IntegrityError:
-        repos.rollback()
-        raise HTTPException(status_code=409, detail="No se pudo reenviar el código. Inténtalo de nuevo.")
-
-
-@router.post("/whatsapp/verify", response_model=MeView, dependencies=[Depends(require_csrf)])
-def verify_whatsapp_code(payload: VerifyWhatsAppInput, response: Response, request: Request, repos: Repositories = Depends(get_repositories)):
-    challenge = repos.auth.get_otp_challenge(payload.challenge_id)
-    if not challenge:
-        raise HTTPException(status_code=400, detail="El código venció o ya se utilizó. Solicita uno nuevo.")
-    user = verify_challenge(repos, challenge, payload.code, now_utc())
+@router.post("/pattern/enroll", response_model=MeView, dependencies=[Depends(require_csrf)])
+def enroll_login_pattern(payload: PatternEnrollmentInput, response: Response, request: Request, repos: Repositories = Depends(get_repositories)):
+    user = enroll_pattern(repos, payload.challenge_id, payload.pattern, payload.pattern_confirmation, now_utc())
     set_session_cookies(response, user, repos, request.headers.get("user-agent"))
     return me_view(user, repos)
 
 
-@router.post("/admin/unlock", dependencies=[Depends(require_csrf)])
-def admin_unlock_auth(payload: AdminAuthUnlockInput, _: User = Depends(require_admin_user), repos: Repositories = Depends(get_repositories)):
-    """Permite a un administrador de taller retirar el bloqueo temporal de una cuenta."""
+@router.post("/pattern/verify", response_model=MeView, dependencies=[Depends(require_csrf)])
+def verify_login_pattern(payload: PatternChallengeInput, response: Response, request: Request, repos: Repositories = Depends(get_repositories)):
+    user = verify_pattern(repos, payload.challenge_id, payload.pattern, now_utc())
+    set_session_cookies(response, user, repos, request.headers.get("user-agent"))
+    return me_view(user, repos)
+
+
+@router.post("/workshops/{workshop_id}/auth/unlock", dependencies=[Depends(require_csrf)])
+def admin_unlock_auth(
+    workshop_id: str,
+    payload: AdminAuthUnlockInput,
+    membership: Membership = Depends(require_roles("admin")),
+    repos: Repositories = Depends(get_repositories),
+):
+    """Permite al administrador retirar bloqueos o restablecer patrón en su taller."""
+    if membership.workshop_id != workshop_id:
+        raise HTTPException(status_code=403, detail="El taller indicado no corresponde a tu sesión autorizada.")
     user = repos.auth.find_user_by_email(payload.email)
-    if not user:
+    target_membership = repos.workshops.find_membership(user.id, workshop_id) if user else None
+    if not user or not target_membership:
         return {"message": "Si la cuenta existe, se retiró su bloqueo temporal."}
+    if not user.is_active:
+        raise HTTPException(status_code=409, detail="La cuenta está desactivada y no puede restablecerse desde aquí.")
+    if payload.reset_pattern and user.id == membership.user_id:
+        raise HTTPException(status_code=409, detail="Otro administrador del taller debe restablecer tu patrón.")
     clear_rate_limit(repos, "password", user.email)
-    clear_rate_limit(repos, "whatsapp-verify", user.id)
-    if user.whatsapp_phone:
-        clear_rate_limit(repos, "whatsapp-send", user.whatsapp_phone)
-    if payload.reset_whatsapp:
-        user.whatsapp_phone = None
-        user.whatsapp_phone_verified_at = None
+    clear_rate_limit(repos, "pattern-verify", user.id)
+    clear_rate_limit(repos, "pattern-enroll", user.id)
+    if payload.reset_pattern:
+        user.pattern_hash = None
+        now = now_utc()
+        repos.auth.invalidate_pattern_challenges(user.id, now)
+        repos.auth.revoke_user_sessions(user.id, now)
     repos.commit()
     message = "Se retiró el bloqueo temporal de autenticación de la cuenta."
-    if payload.reset_whatsapp:
-        message += " En el siguiente inicio deberá registrar y verificar un nuevo teléfono."
+    if payload.reset_pattern:
+        message += " El usuario deberá iniciar sesión y definir un patrón nuevo."
     return {"message": message}
 
 
