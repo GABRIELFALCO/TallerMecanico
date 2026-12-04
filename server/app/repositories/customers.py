@@ -65,6 +65,9 @@ class CustomerRepository:
         customer.phone = phone
         customer.email = email
 
+    def link_user(self, customer: Customer, user_id: str) -> None:
+        customer.user_id = user_id
+
     def set_active(self, customer: Customer, is_active: bool) -> None:
         customer.is_active = is_active
 

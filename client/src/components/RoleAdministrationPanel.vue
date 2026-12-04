@@ -4,7 +4,7 @@ import { tallerMecanicoFacade } from '@/facades/TallerMecanicoFacade'
 import ConfirmationDialog from '@/components/ConfirmationDialog.vue'
 import type { ConfirmationRequest, Role, RoleAssignment, Workshop } from '@/types'
 
-type PendingConfirmation = { kind: 'role'; item: RoleAssignment; role: Role } | { kind: 'status'; item: RoleAssignment }
+type PendingConfirmation = { kind: 'role'; item: RoleAssignment; role: Role } | { kind: 'status'; item: RoleAssignment } | { kind: 'pattern'; item: RoleAssignment }
 
 const emit = defineEmits<{ notice: [kind: 'success' | 'error', text: string] }>()
 
@@ -96,6 +96,16 @@ function toggleStatus(item: RoleAssignment) {
   }
 }
 
+function requestPatternReset(item: RoleAssignment) {
+  pendingConfirmation.value = { kind: 'pattern', item }
+  confirmation.value = {
+    title: 'Restablecer patrón de acceso',
+    message: `Se cerrarán las sesiones de ${item.full_name}. En su siguiente inicio con contraseña tendrá que definir un patrón nuevo.`,
+    confirmLabel: 'Restablecer patrón',
+    variant: 'danger',
+  }
+}
+
 async function persistStatus(item: RoleAssignment) {
   busyId.value = item.membership_id
   try {
@@ -105,13 +115,22 @@ async function persistStatus(item: RoleAssignment) {
   } catch (error) { emit('notice', 'error', error instanceof Error ? error.message : 'No se pudo actualizar el estado.') } finally { busyId.value = null }
 }
 
+async function persistPatternReset(item: RoleAssignment) {
+  busyId.value = item.membership_id
+  try {
+    const result = await tallerMecanicoFacade.resetMemberPattern(selectedId.value, item.email)
+    emit('notice', 'success', result.message)
+  } catch (error) { emit('notice', 'error', error instanceof Error ? error.message : 'No se pudo restablecer el patrón.') } finally { busyId.value = null }
+}
+
 async function confirmPendingAction() {
   const action = pendingConfirmation.value
   if (!action || confirmationBusy.value) return
   confirmationBusy.value = true
   try {
     if (action.kind === 'role') await persistRole(action.item, action.role)
-    else await persistStatus(action.item)
+    else if (action.kind === 'status') await persistStatus(action.item)
+    else await persistPatternReset(action.item)
   } finally {
     confirmationBusy.value = false
     confirmation.value = null
@@ -141,7 +160,7 @@ onMounted(loadWorkshops)
     <section class="form-card role-table-card">
       <div class="table-heading"><div><p class="eyebrow">ASIGNACIONES DEL TALLER</p><h2>Usuarios y permisos</h2></div><span class="table-count">{{ assignments.length }} registros</span></div>
       <div v-if="assignments.length" class="role-table-wrap">
-        <table class="role-table"><thead><tr><th>Usuario</th><th>Rol</th><th>Estado</th><th>Actualizaciones</th><th>Acciones</th></tr></thead><tbody><tr v-for="item in assignments" :key="item.membership_id" :class="{ inactive: !item.is_active }"><td><strong>{{ item.full_name }}</strong><small>{{ item.email }}</small></td><td><template v-if="editingId === item.membership_id"><select v-model="editingRole"><option v-for="role in roleOptions" :key="role[0]" :value="role[0]">{{ role[1] }}</option></select></template><span v-else class="role-pill">{{ roleLabel(item.role) }}</span></td><td><span class="status-pill" :class="item.is_active ? 'active' : 'disabled'"><span class="status-dot"></span>{{ item.is_active ? 'Activo' : 'Deshabilitado' }}</span></td><td><span class="update-copy">{{ item.is_active ? 'Acceso vigente' : 'Acceso bloqueado' }}</span></td><td class="action-cell"><template v-if="editingId === item.membership_id"><button class="table-action confirm" :disabled="busyId === item.membership_id" @click="saveRole(item)">{{ busyId === item.membership_id ? 'Guardando…' : 'Guardar' }}</button><button class="table-action" @click="cancelEdit">Cancelar</button></template><template v-else><button class="table-action" :disabled="busyId === item.membership_id" @click="beginEdit(item)">Editar</button><button class="table-action" :class="item.is_active ? 'danger' : 'confirm'" :disabled="busyId === item.membership_id" @click="toggleStatus(item)">{{ item.is_active ? 'Deshabilitar' : 'Reactivar' }}</button></template></td></tr></tbody></table>
+        <table class="role-table"><thead><tr><th>Usuario</th><th>Rol</th><th>Estado</th><th>Actualizaciones</th><th>Acciones</th></tr></thead><tbody><tr v-for="item in assignments" :key="item.membership_id" :class="{ inactive: !item.is_active }"><td><strong>{{ item.full_name }}</strong><small>{{ item.email }}</small></td><td><template v-if="editingId === item.membership_id"><select v-model="editingRole"><option v-for="role in roleOptions" :key="role[0]" :value="role[0]">{{ role[1] }}</option></select></template><span v-else class="role-pill">{{ roleLabel(item.role) }}</span></td><td><span class="status-pill" :class="item.is_active ? 'active' : 'disabled'"><span class="status-dot"></span>{{ item.is_active ? 'Activo' : 'Deshabilitado' }}</span></td><td><span class="update-copy">{{ item.is_active ? 'Acceso vigente' : 'Acceso bloqueado' }}</span></td><td class="action-cell"><template v-if="editingId === item.membership_id"><button class="table-action confirm" :disabled="busyId === item.membership_id" @click="saveRole(item)">{{ busyId === item.membership_id ? 'Guardando…' : 'Guardar' }}</button><button class="table-action" @click="cancelEdit">Cancelar</button></template><template v-else><button class="table-action" :disabled="busyId === item.membership_id" @click="beginEdit(item)">Editar</button><button class="table-action" :class="item.is_active ? 'danger' : 'confirm'" :disabled="busyId === item.membership_id" @click="toggleStatus(item)">{{ item.is_active ? 'Deshabilitar' : 'Reactivar' }}</button><button class="table-action" :disabled="busyId === item.membership_id || !item.user_active" @click="requestPatternReset(item)">Restablecer patrón</button></template></td></tr></tbody></table>
       </div>
       <div v-else class="empty-state table-empty">Selecciona un taller administrable para consultar sus asignaciones.</div>
       <p class="no-delete-note"><span>⌁</span> Las asignaciones no se eliminan físicamente. Al deshabilitarlas se conserva el historial y se bloquea el acceso al taller.</p>

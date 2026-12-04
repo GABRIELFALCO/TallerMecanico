@@ -5,7 +5,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session, joinedload
 
-from shared.db.models import AuthRateLimit, CustomerRegistrationInvitation, Membership, User, UserSession, WhatsAppOtpChallenge
+from shared.db.models import AuthRateLimit, CustomerRegistrationInvitation, LoginPatternChallenge, Membership, User, UserSession, WhatsAppOtpChallenge
 
 
 class AuthRepository:
@@ -46,6 +46,55 @@ class AuthRepository:
 
     def update_password_hash(self, user: User, password_hash: str) -> None:
         user.password_hash = password_hash
+
+    def update_pending_customer_account(self, user: User, full_name: str, email: str, phone: str, password_hash: str | None = None) -> None:
+        user.full_name = full_name
+        user.email = email
+        user.whatsapp_phone = phone
+        if password_hash is not None:
+            user.password_hash = password_hash
+        user.is_verified = True
+
+    def sync_pending_customer_account(self, user: User, full_name: str, email: str, phone: str) -> None:
+        user.full_name = full_name
+        user.email = email
+        user.whatsapp_phone = phone
+
+    def add_pattern_challenge(self, challenge: LoginPatternChallenge) -> LoginPatternChallenge:
+        self.db.add(challenge)
+        self.db.flush()
+        return challenge
+
+    def get_pattern_challenge(self, challenge_id: str) -> LoginPatternChallenge | None:
+        return self.db.get(LoginPatternChallenge, challenge_id)
+
+    def consume_pattern_challenge(self, challenge_id: str, purpose: str, now: datetime) -> bool:
+        result = self.db.execute(
+            update(LoginPatternChallenge)
+            .where(
+                LoginPatternChallenge.id == challenge_id,
+                LoginPatternChallenge.purpose == purpose,
+                LoginPatternChallenge.used_at.is_(None),
+                LoginPatternChallenge.expires_at > now,
+            )
+            .values(used_at=now)
+            .execution_options(synchronize_session=False)
+        )
+        return result.rowcount == 1
+
+    def invalidate_pattern_challenges(self, user_id: str, now: datetime) -> None:
+        self.db.execute(
+            update(LoginPatternChallenge)
+            .where(LoginPatternChallenge.user_id == user_id, LoginPatternChallenge.used_at.is_(None))
+            .values(used_at=now)
+        )
+
+    def revoke_user_sessions(self, user_id: str, now: datetime) -> None:
+        self.db.execute(
+            update(UserSession)
+            .where(UserSession.user_id == user_id, UserSession.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
 
     def add_otp_challenge(self, challenge: WhatsAppOtpChallenge) -> WhatsAppOtpChallenge:
         self.db.add(challenge)

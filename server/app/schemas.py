@@ -115,21 +115,10 @@ class RegisterInput(BaseModel):
         return digits
 
 
-class CustomerAccountRegisterInput(BaseModel):
-    full_name: str = Field(min_length=5, max_length=120)
+class CustomerAccountActivationInput(BaseModel):
     email: EmailStr
     password: str = Field(min_length=12, max_length=128)
-    invitation_code: str = Field(min_length=32, max_length=128)
-
-    @field_validator("full_name")
-    @classmethod
-    def normalize_customer_name(cls, value: str) -> str:
-        cleaned = " ".join(value.split())
-        if len(cleaned.split()) < 2:
-            raise ValueError("escribe el nombre y al menos un apellido")
-        if not re.fullmatch(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ' -]+", cleaned):
-            raise ValueError("solo puede contener letras, espacios, guiones y apóstrofes")
-        return cleaned
+    activation_code: str = Field(min_length=32, max_length=128)
 
     @field_validator("email")
     @classmethod
@@ -149,32 +138,32 @@ class LoginInput(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
-class WhatsAppEnrollmentInput(LoginInput):
-    phone: str = Field(min_length=10, max_length=25)
+class PatternChallengeInput(BaseModel):
+    challenge_id: str = Field(min_length=36, max_length=36)
+    pattern: str = Field(min_length=6, max_length=9, pattern=r"^[1-9]{6,9}$")
 
-    @field_validator("phone")
+    @field_validator("pattern")
     @classmethod
-    def validate_phone(cls, value: str) -> str:
-        digits = re.sub(r"\D", "", value)
-        if len(digits) == 10:
-            digits = "52" + digits
-        if not 12 <= len(digits) <= 15:
-            raise ValueError("usa un teléfono con lada de país y de 12 a 15 dígitos")
-        return digits
+    def require_unique_pattern_points(cls, value: str) -> str:
+        if len(set(value)) != len(value):
+            raise ValueError("el patrón debe pasar por puntos distintos")
+        return value
 
 
-class VerifyWhatsAppInput(BaseModel):
-    challenge_id: str = Field(min_length=36, max_length=36)
-    code: str = Field(pattern=r"^\d{6}$")
+class PatternEnrollmentInput(PatternChallengeInput):
+    pattern_confirmation: str = Field(min_length=6, max_length=9, pattern=r"^[1-9]{6,9}$")
 
-
-class ResendWhatsAppInput(BaseModel):
-    challenge_id: str = Field(min_length=36, max_length=36)
+    @field_validator("pattern_confirmation")
+    @classmethod
+    def require_unique_confirmation_points(cls, value: str) -> str:
+        if len(set(value)) != len(value):
+            raise ValueError("el patrón debe pasar por puntos distintos")
+        return value
 
 
 class AdminAuthUnlockInput(BaseModel):
     email: EmailStr
-    reset_whatsapp: bool = False
+    reset_pattern: bool = False
 
     @field_validator("email")
     @classmethod
@@ -184,9 +173,9 @@ class AdminAuthUnlockInput(BaseModel):
 
 class LoginStartView(BaseModel):
     challenge_id: str | None = None
-    masked_phone: str | None = None
     expires_in: int | None = None
-    requires_phone_enrollment: bool = False
+    requires_pattern_enrollment: bool = False
+    requires_pattern: bool = False
 
 
 class WorkshopInput(BaseModel):

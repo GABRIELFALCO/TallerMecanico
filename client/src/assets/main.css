@@ -114,7 +114,7 @@ select { width: 100%; min-height: 47px; border: 1px solid #d7dfd9; border-radius
 .theme-dark .my-vehicles-table td small { color: #9aada4; }
 @media (max-width: 760px) { .my-vehicles-table { min-width: 780px; } }
 
-/* Flujo de alta y confirmación del segundo factor por WhatsApp. */
+/* Flujo de enrolamiento y verificación del patrón de acceso. */
 .otp-heading { display: flex; align-items: center; gap: 1rem; margin-bottom: .35rem; }
 .otp-heading .eyebrow { margin: 0 0 .35rem; color: #9a7239; font-size: .63rem; }
 .otp-heading h2 { margin: 0; }

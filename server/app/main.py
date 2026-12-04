@@ -110,12 +110,33 @@ def ensure_auth_columns() -> None:
         connection.execute(text("CREATE INDEX IF NOT EXISTS ix_users_whatsapp_phone ON users(whatsapp_phone)"))
 
 
+def ensure_customer_user_column() -> None:
+    """Vincula clientes existentes a cuentas sin reemplazar datos guardados."""
+    customer_columns = {column["name"] for column in inspect(engine).get_columns("customers")}
+    if "user_id" not in customer_columns:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE customers ADD COLUMN user_id VARCHAR(36)"))
+    with engine.begin() as connection:
+        connection.execute(text("CREATE INDEX IF NOT EXISTS ix_customers_user_id ON customers(user_id)"))
+
+
+def ensure_pattern_auth_column() -> None:
+    """Agrega el patrón y cierra sesiones emitidas antes de exigirlo."""
+    user_columns = {column["name"] for column in inspect(engine).get_columns("users")}
+    if "pattern_hash" not in user_columns:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE users ADD COLUMN pattern_hash VARCHAR(512)"))
+            connection.execute(text("UPDATE user_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE revoked_at IS NULL"))
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
     ensure_auth_columns()
     ensure_workshop_columns()
     ensure_vehicle_columns()
+    ensure_customer_user_column()
+    ensure_pattern_auth_column()
     seed_roles()
     yield
 
