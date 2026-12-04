@@ -16,6 +16,7 @@
 - La orden se imprime desde el navegador, incluye espacios para nombre y firma del cliente y del responsable del taller, y permite subir el escaneo firmado como PDF o imagen.
 - Solo admin, recepción y mecánicos asignados pueden consultar órdenes. El rol técnico no tiene acceso al módulo.
 - La vista del mecánico ocupa todo el ancho disponible; la tabla adapta sus datos a tarjetas en pantallas estrechas y “Consultar” abre el detalle en un panel superpuesto.
+- La hoja imprimible debe mantener las dos líneas de firma y sus nombres en la misma página, sin generar una segunda página vacía.
 
 ## Estados
 
