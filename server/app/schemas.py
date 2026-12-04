@@ -1,7 +1,8 @@
 import base64
 import binascii
 import re
-from datetime import date
+from datetime import date, datetime
+from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
@@ -11,6 +12,7 @@ VIN_PATTERN = re.compile(r"^[A-HJ-NPR-Z0-9]{17}$")
 PLATE_PATTERN = re.compile(r"^[A-Z0-9-]{4,10}$")
 PHOTO_MAX_BYTES = 5 * 1024 * 1024
 PHOTO_DATA_URL_PATTERN = re.compile(r"^data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$")
+ATTACHMENT_DATA_URL_PATTERN = re.compile(r"^data:(image/(?:jpeg|png|webp)|application/pdf);base64,([A-Za-z0-9+/]+={0,2})$")
 
 
 def normalize_rfc(value: str) -> str:
@@ -55,6 +57,28 @@ def decode_photo_data_url(value: str | None) -> tuple[bytes | None, str | None]:
     if not valid_signature:
         raise ValueError("El contenido de la foto no coincide con su formato. Elige un archivo JPG, PNG o WebP válido.")
     return image_data, content_type
+
+
+def decode_work_order_attachment(value: str) -> tuple[bytes, str]:
+    match = ATTACHMENT_DATA_URL_PATTERN.fullmatch(value.strip())
+    if not match:
+        raise ValueError("Adjunta una imagen JPG, PNG, WebP o un PDF válido.")
+    content_type, encoded_data = match.groups()
+    try:
+        data = base64.b64decode(encoded_data, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError("No fue posible leer el archivo adjunto.") from exc
+    if not data or len(data) > PHOTO_MAX_BYTES:
+        raise ValueError("Cada archivo debe tener un tamaño máximo de 5 MB.")
+    valid = (
+        content_type == "image/jpeg" and data.startswith(b"\xff\xd8\xff")
+        or content_type == "image/png" and data.startswith(b"\x89PNG\r\n\x1a\n")
+        or content_type == "image/webp" and len(data) >= 12 and data.startswith(b"RIFF") and data[8:12] == b"WEBP"
+        or content_type == "application/pdf" and data.startswith(b"%PDF-")
+    )
+    if not valid:
+        raise ValueError("El contenido del archivo no coincide con su formato.")
+    return data, content_type
 
 
 class RegisterInput(BaseModel):
@@ -407,11 +431,11 @@ class VehicleUpdateInput(VehicleEditableInput):
 
 class MembershipInput(BaseModel):
     email: EmailStr
-    role: str = Field(pattern="^(admin|reception|service_advisor|technician|customer|system)$")
+    role: str = Field(pattern="^(admin|reception|service_advisor|technician|mechanic|customer|system)$")
 
 
 class RoleUpdateInput(BaseModel):
-    role: str = Field(pattern="^(admin|reception|service_advisor|technician|customer|system)$")
+    role: str = Field(pattern="^(admin|reception|service_advisor|technician|mechanic|customer|system)$")
 
 
 class MembershipStatusInput(BaseModel):
@@ -431,3 +455,122 @@ class MeView(BaseModel):
     email: EmailStr
     is_verified: bool
     memberships: list[MembershipView]
+
+
+class MechanicAccountInput(BaseModel):
+    full_name: str = Field(min_length=5, max_length=120)
+    email: EmailStr
+    password: str = Field(min_length=12, max_length=128)
+
+    @field_validator("full_name")
+    @classmethod
+    def normalize_mechanic_name(cls, value: str) -> str:
+        cleaned = " ".join(value.split())
+        if len(cleaned.split()) < 2 or not re.fullmatch(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ' -]+", cleaned):
+            raise ValueError("escribe nombre y apellido usando letras")
+        return cleaned
+
+    @field_validator("email")
+    @classmethod
+    def normalize_mechanic_email(cls, value: EmailStr) -> str:
+        return str(value).strip().lower()
+
+    @field_validator("password")
+    @classmethod
+    def mechanic_password_strength(cls, value: str) -> str:
+        if not any(char.islower() for char in value) or not any(char.isupper() for char in value) or not any(char.isdigit() for char in value):
+            raise ValueError("la contraseña debe incluir mayúscula, minúscula y número")
+        return value
+
+
+class WorkOrderPartInput(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    quantity: int = Field(ge=1, le=10000)
+    unit_price: Decimal = Field(gt=0, le=10000000, decimal_places=2)
+
+    @field_validator("name")
+    @classmethod
+    def normalize_part_name(cls, value: str) -> str:
+        return " ".join(value.split())
+
+
+class WorkOrderCreateInput(BaseModel):
+    customer_id: str = Field(min_length=36, max_length=36)
+    vehicle_id: str = Field(min_length=36, max_length=36)
+    assigned_mechanic_id: str = Field(min_length=36, max_length=36)
+    intake_at: datetime
+    estimated_exit_at: datetime
+    mileage: int = Field(ge=0, le=2000000)
+    fuel_level: str = Field(pattern="^(empty|quarter|half|three_quarters|full)$")
+    symptoms: str = Field(min_length=5, max_length=4000)
+    photo_data_urls: list[str] = Field(min_length=1, max_length=10)
+    confirm_order: bool = False
+
+    @field_validator("symptoms")
+    @classmethod
+    def normalize_symptoms(cls, value: str) -> str:
+        cleaned = " ".join(value.split())
+        if len(cleaned) < 5:
+            raise ValueError("describe los síntomas del vehículo")
+        return cleaned
+
+    @field_validator("photo_data_urls")
+    @classmethod
+    def validate_work_order_photos(cls, values: list[str]) -> list[str]:
+        for value in values:
+            content, _ = decode_work_order_attachment(value)
+            if len(content) > PHOTO_MAX_BYTES:
+                raise ValueError("Cada evidencia debe tener un tamaño máximo de 5 MB.")
+        return values
+
+    @field_validator("confirm_order")
+    @classmethod
+    def require_order_confirmation(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError("confirma la creación de la orden de trabajo")
+        return value
+
+
+class WorkOrderUpdateInput(BaseModel):
+    customer_id: str = Field(min_length=36, max_length=36)
+    vehicle_id: str = Field(min_length=36, max_length=36)
+    assigned_mechanic_id: str = Field(min_length=36, max_length=36)
+    intake_at: datetime
+    estimated_exit_at: datetime
+    mileage: int = Field(ge=0, le=2000000)
+    fuel_level: str = Field(pattern="^(empty|quarter|half|three_quarters|full)$")
+    symptoms: str = Field(min_length=5, max_length=4000)
+
+    @field_validator("symptoms")
+    @classmethod
+    def normalize_symptoms(cls, value: str) -> str:
+        return " ".join(value.split())
+
+
+class WorkOrderDiagnosisInput(BaseModel):
+    diagnosis: str = Field(min_length=5, max_length=6000)
+    parts: list[WorkOrderPartInput] = Field(default_factory=list, max_length=50)
+
+    @field_validator("diagnosis")
+    @classmethod
+    def normalize_diagnosis(cls, value: str) -> str:
+        return " ".join(value.split())
+
+
+class WorkOrderAttachmentInput(BaseModel):
+    file_name: str = Field(min_length=1, max_length=180)
+    data_url: str = Field(min_length=32, max_length=7_100_000)
+
+    @field_validator("file_name")
+    @classmethod
+    def safe_file_name(cls, value: str) -> str:
+        cleaned = value.replace("\\", "/").split("/")[-1].strip()
+        if not cleaned:
+            raise ValueError("indica un nombre válido para el archivo")
+        return cleaned
+
+    @field_validator("data_url")
+    @classmethod
+    def validate_attachment(cls, value: str) -> str:
+        decode_work_order_attachment(value)
+        return value

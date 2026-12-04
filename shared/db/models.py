@@ -1,7 +1,7 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, LargeBinary, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from shared.db.database import Base
@@ -182,3 +182,71 @@ class Vehicle(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     customer: Mapped[Customer] = relationship(back_populates="vehicles")
     workshop: Mapped[Workshop] = relationship()
+
+
+class WorkOrderCounter(Base):
+    __tablename__ = "work_order_counters"
+
+    workshop_id: Mapped[str] = mapped_column(ForeignKey("workshops.id"), primary_key=True)
+    last_value: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class WorkOrder(Base):
+    __tablename__ = "work_orders"
+    __table_args__ = (
+        UniqueConstraint("workshop_id", "folio_number", name="uq_work_order_folio_by_workshop"),
+        Index(
+            "uq_active_work_order_vehicle_day",
+            "workshop_id",
+            "customer_id",
+            "vehicle_id",
+            "intake_day",
+            unique=True,
+            sqlite_where=text("status != 'canceled'"),
+            postgresql_where=text("status != 'canceled'"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
+    workshop_id: Mapped[str] = mapped_column(ForeignKey("workshops.id"), index=True)
+    folio_number: Mapped[int] = mapped_column(Integer)
+    customer_id: Mapped[str] = mapped_column(ForeignKey("customers.id"), index=True)
+    vehicle_id: Mapped[str] = mapped_column(ForeignKey("vehicles.id"), index=True)
+    assigned_mechanic_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    intake_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    intake_day: Mapped[date] = mapped_column(Date, index=True)
+    estimated_exit_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    mileage: Mapped[int] = mapped_column(Integer)
+    fuel_level: Mapped[str] = mapped_column(String(24))
+    symptoms: Mapped[str] = mapped_column(Text)
+    diagnosis: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="active", index=True)
+    customer_snapshot: Mapped[str] = mapped_column(Text)
+    vehicle_snapshot: Mapped[str] = mapped_column(Text)
+    canceled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    canceled_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class WorkOrderPart(Base):
+    __tablename__ = "work_order_parts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
+    work_order_id: Mapped[str] = mapped_column(ForeignKey("work_orders.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    quantity: Mapped[int] = mapped_column(Integer)
+    unit_price_cents: Mapped[int] = mapped_column(Integer)
+
+
+class WorkOrderAttachment(Base):
+    __tablename__ = "work_order_attachments"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
+    work_order_id: Mapped[str] = mapped_column(ForeignKey("work_orders.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(16), index=True)
+    file_name: Mapped[str] = mapped_column(String(180))
+    content_type: Mapped[str] = mapped_column(String(32))
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    created_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

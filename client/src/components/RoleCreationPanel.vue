@@ -21,6 +21,7 @@ const roleOptions: Array<{ code: Role; name: string; description: string }> = [
   { code: 'reception', name: 'Recepcionista', description: 'Registra clientes y atiende recepción.' },
   { code: 'service_advisor', name: 'Asesor de servicio', description: 'Da seguimiento a servicios y clientes.' },
   { code: 'technician', name: 'Técnico', description: 'Trabaja con la información técnica asignada.' },
+  { code: 'mechanic', name: 'Mecánico', description: 'Consulta órdenes asignadas y registra diagnósticos y refacciones.' },
   { code: 'customer', name: 'Cliente', description: 'Consulta su información autorizada.' },
   { code: 'system', name: 'Sistema', description: 'Cuenta reservada para procesos internos.' },
 ]

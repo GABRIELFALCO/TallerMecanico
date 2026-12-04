@@ -1,4 +1,4 @@
-import type { Customer, CustomerRegistrationResult, LoginStart, PostalCodeLookup, RoleAssignment, User, Vehicle, VehicleDetails, VehicleUpdateDetails, Workshop } from './types'
+import type { Customer, CustomerRegistrationResult, LoginStart, MechanicOption, PostalCodeLookup, RoleAssignment, User, Vehicle, VehicleDetails, VehicleUpdateDetails, Workshop, WorkOrder } from './types'
 
 // En desarrollo usamos el proxy de Vite (`/api`) para mantener el frontend y
 // la API en el mismo origen. Esto evita que el navegador bloquee las cookies
@@ -74,6 +74,7 @@ export const api = {
   updateRole: (workshopId: string, membershipId: string, role: string) => request<{ message: string }>(`/workshops/${workshopId}/members/${membershipId}/role`, { method: 'PATCH', body: JSON.stringify({ role }) }),
   updateMemberStatus: (workshopId: string, membershipId: string, isActive: boolean) => request<{ message: string }>(`/workshops/${workshopId}/members/${membershipId}/status`, { method: 'PATCH', body: JSON.stringify({ is_active: isActive }) }),
   resetMemberPattern: (workshopId: string, email: string) => request<{ message: string }>(`/workshops/${workshopId}/auth/unlock`, { method: 'POST', body: JSON.stringify({ email, reset_pattern: true }) }),
+  createMechanicAccount: (workshopId: string, full_name: string, email: string, password: string) => request<{ user_id: string; message: string }>(`/workshops/${workshopId}/work-orders/mechanics`, { method: 'POST', body: JSON.stringify({ full_name, email, password }) }),
   createCustomer: (workshopId: string, full_name: string, phone: string, email: string) => request<CustomerRegistrationResult>(`/workshops/${workshopId}/customers`, { method: 'POST', body: JSON.stringify({ full_name, phone, email, confirm_registration: true }) }),
   customers: (workshopId: string) => request<Customer[]>(`/workshops/${workshopId}/customers`),
   updateCustomer: (workshopId: string, customerId: string, full_name: string, phone: string, email: string) => request<Customer>(`/workshops/${workshopId}/customers/${customerId}`, { method: 'PATCH', body: JSON.stringify({ full_name, phone, email, confirm_update: true }) }),
@@ -84,5 +85,14 @@ export const api = {
   updateVehicle: (workshopId: string, vehicleId: string, vehicle: VehicleUpdateDetails) => request<Vehicle>(`/workshops/${workshopId}/vehicles/${vehicleId}`, { method: 'PATCH', body: JSON.stringify({ ...vehicle, confirm_update: true }) }),
   updateVehicleStatus: (workshopId: string, vehicleId: string, isActive: boolean) => request<{ message: string; is_active: boolean }>(`/workshops/${workshopId}/vehicles/${vehicleId}/status`, { method: 'PATCH', body: JSON.stringify({ is_active: isActive }) }),
   myVehicles: (workshopId: string) => request<Vehicle[]>(`/workshops/${workshopId}/my-vehicles`),
+  workOrderMechanics: (workshopId: string) => request<MechanicOption[]>(`/workshops/${workshopId}/work-orders/mechanics`),
+  workOrders: (workshopId: string) => request<WorkOrder[]>(`/workshops/${workshopId}/work-orders`),
+  createWorkOrder: (workshopId: string, payload: Record<string, unknown>) => request<WorkOrder>(`/workshops/${workshopId}/work-orders`, { method: 'POST', body: JSON.stringify(payload) }),
+  updateWorkOrder: (workshopId: string, orderId: string, payload: Record<string, unknown>) => request<WorkOrder>(`/workshops/${workshopId}/work-orders/${orderId}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  addWorkOrderEvidence: (workshopId: string, orderId: string, file_name: string, data_url: string) => request<{ message: string }>(`/workshops/${workshopId}/work-orders/${orderId}/evidence`, { method: 'POST', body: JSON.stringify({ file_name, data_url }) }),
+  addWorkOrderDiagnosis: (workshopId: string, orderId: string, diagnosis: string, parts: Array<{ name: string; quantity: number; unit_price: number }>) => request<WorkOrder>(`/workshops/${workshopId}/work-orders/${orderId}/diagnosis`, { method: 'POST', body: JSON.stringify({ diagnosis, parts }) }),
+  uploadSignedWorkOrder: (workshopId: string, orderId: string, file_name: string, data_url: string) => request<{ message: string }>(`/workshops/${workshopId}/work-orders/${orderId}/signed-copy`, { method: 'POST', body: JSON.stringify({ file_name, data_url }) }),
+  cancelWorkOrder: (workshopId: string, orderId: string) => request<{ message: string }>(`/workshops/${workshopId}/work-orders/${orderId}/cancel`, { method: 'POST' }),
+  workOrderAttachmentUrl: (workshopId: string, orderId: string, attachmentId: string) => `${baseUrl}/workshops/${workshopId}/work-orders/${orderId}/attachments/${attachmentId}`,
   lookupPostalCode,
 }

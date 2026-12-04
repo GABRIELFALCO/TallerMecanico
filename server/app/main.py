@@ -21,7 +21,8 @@ from app.repositories.customers import CustomerRepository
 from app.repositories.roles import RoleRepository
 from app.repositories.workshops import WorkshopRepository
 from app.repositories.vehicles import VehicleRepository
-from app.routers import auth, workshops
+from app.repositories.work_orders import WorkOrderRepository
+from app.routers import auth, work_orders, workshops
 from shared.db.database import Base, SessionLocal, engine
 
 settings = get_settings()
@@ -30,6 +31,7 @@ DEFAULT_ROLES = [
     ("reception", "Recepcionista", "Registra clientes y gestiona la recepción."),
     ("service_advisor", "Asesor de servicio", "Da seguimiento a servicios y comunicación con clientes."),
     ("technician", "Técnico", "Consulta y actualiza información técnica asignada."),
+    ("mechanic", "Mecánico", "Consulta órdenes asignadas y registra diagnósticos y refacciones."),
     ("customer", "Cliente", "Consulta información propia y autorizada."),
     ("system", "Sistema", "Cuenta técnica para procesos internos del sistema."),
 ]
@@ -43,13 +45,13 @@ def seed_roles() -> None:
             roles=RoleRepository(db),
             workshops=WorkshopRepository(db),
             vehicles=VehicleRepository(db),
+            work_orders=WorkOrderRepository(db),
         )
         for code, name, description in DEFAULT_ROLES:
             repos.roles.add_if_missing(code, name, description)
         repos.roles.migrate_legacy_codes({
             "owner": "admin",
             "manager": "service_advisor",
-            "mechanic": "technician",
         })
         repos.commit()
 
@@ -142,6 +144,8 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Taller Mecánico API", version="0.1.0", lifespan=lifespan)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.origins,
@@ -165,3 +169,4 @@ def health():
 
 app.include_router(auth.router, prefix="/api")
 app.include_router(workshops.router, prefix="/api")
+app.include_router(work_orders.router, prefix="/api")

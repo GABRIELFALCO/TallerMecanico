@@ -1,4 +1,4 @@
-export type Role = 'admin' | 'reception' | 'service_advisor' | 'technician' | 'customer' | 'system'
+export type Role = 'admin' | 'reception' | 'service_advisor' | 'technician' | 'mechanic' | 'customer' | 'system'
 
 export interface Membership {
   workshop_id: string
@@ -117,6 +117,37 @@ export interface RoleAssignment {
   role_name: string
   is_active: boolean
   user_active: boolean
+}
+
+export interface MechanicOption { id: string; full_name: string; email: string }
+export interface WorkOrderPart { id: string; name: string; quantity: number; unit_price: number; line_total: number }
+export interface WorkOrderAttachment { id: string; kind: 'evidence' | 'signed'; file_name: string; content_type: string; created_at: string }
+export interface WorkOrder {
+  id: string
+  folio: string
+  folio_number: number
+  workshop_id: string
+  customer_id: string
+  vehicle_id: string
+  customer: { name: string; phone: string; email: string }
+  vehicle: { brand: string; model: string; year: number; version: string; color: string; vin: string; serial_number: string; plate: string }
+  assigned_mechanic_id: string
+  mechanic: { full_name: string; email: string } | null
+  intake_at: string
+  estimated_exit_at: string
+  mileage: number
+  fuel_level: string
+  symptoms: string
+  diagnosis: string | null
+  status: 'active' | 'completed' | 'canceled'
+  parts: WorkOrderPart[]
+  subtotal: number
+  tax_rate: number
+  tax: number
+  total: number
+  attachments: WorkOrderAttachment[]
+  created_at: string
+  canceled_at: string | null
 }
 
 export interface Notice {

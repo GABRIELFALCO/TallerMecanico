@@ -1,5 +1,5 @@
 import { api as backendApi, ApiError } from '@/api'
-import type { Customer, CustomerRegistrationResult, LoginStart, PostalCodeLookup, RoleAssignment, User, Vehicle, VehicleDetails, VehicleUpdateDetails, Workshop, WorkshopAddress } from '@/types'
+import type { Customer, CustomerRegistrationResult, LoginStart, MechanicOption, PostalCodeLookup, RoleAssignment, User, Vehicle, VehicleDetails, VehicleUpdateDetails, Workshop, WorkshopAddress, WorkOrder } from '@/types'
 
 export interface CustomerRegistration {
   fullName: string
@@ -86,6 +86,10 @@ export class TallerMecanicoFacade {
     return backendApi.resetMemberPattern(workshopId, email)
   }
 
+  createMechanicAccount(workshopId: string, fullName: string, email: string, password: string): Promise<{ user_id: string; message: string }> {
+    return backendApi.createMechanicAccount(workshopId, fullName, email, password)
+  }
+
   registerCustomer(workshopId: string, registration: CustomerRegistration): Promise<CustomerRegistrationResult> {
     return backendApi.createCustomer(workshopId, registration.fullName, registration.phone, registration.email)
   }
@@ -129,6 +133,16 @@ export class TallerMecanicoFacade {
   listMyVehicles(workshopId: string): Promise<Vehicle[]> {
     return backendApi.myVehicles(workshopId)
   }
+
+  listWorkOrderMechanics(workshopId: string): Promise<MechanicOption[]> { return backendApi.workOrderMechanics(workshopId) }
+  listWorkOrders(workshopId: string): Promise<WorkOrder[]> { return backendApi.workOrders(workshopId) }
+  createWorkOrder(workshopId: string, payload: Record<string, unknown>): Promise<WorkOrder> { return backendApi.createWorkOrder(workshopId, payload) }
+  updateWorkOrder(workshopId: string, orderId: string, payload: Record<string, unknown>): Promise<WorkOrder> { return backendApi.updateWorkOrder(workshopId, orderId, payload) }
+  addWorkOrderEvidence(workshopId: string, orderId: string, fileName: string, dataUrl: string): Promise<{ message: string }> { return backendApi.addWorkOrderEvidence(workshopId, orderId, fileName, dataUrl) }
+  addWorkOrderDiagnosis(workshopId: string, orderId: string, diagnosis: string, parts: Array<{ name: string; quantity: number; unit_price: number }>): Promise<WorkOrder> { return backendApi.addWorkOrderDiagnosis(workshopId, orderId, diagnosis, parts) }
+  uploadSignedWorkOrder(workshopId: string, orderId: string, fileName: string, dataUrl: string): Promise<{ message: string }> { return backendApi.uploadSignedWorkOrder(workshopId, orderId, fileName, dataUrl) }
+  cancelWorkOrder(workshopId: string, orderId: string): Promise<{ message: string }> { return backendApi.cancelWorkOrder(workshopId, orderId) }
+  workOrderAttachmentUrl(workshopId: string, orderId: string, attachmentId: string): string { return backendApi.workOrderAttachmentUrl(workshopId, orderId, attachmentId) }
 
   lookupPostalCode(postalCode: string): Promise<PostalCodeLookup> {
     return backendApi.lookupPostalCode(postalCode)

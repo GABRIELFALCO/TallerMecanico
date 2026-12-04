@@ -10,6 +10,7 @@ import CustomerAdministrationPanel from '@/components/CustomerAdministrationPane
 import VehicleRegistrationPanel from '@/components/VehicleRegistrationPanel.vue'
 import VehicleAdministrationPanel from '@/components/VehicleAdministrationPanel.vue'
 import MyVehiclesPanel from '@/components/MyVehiclesPanel.vue'
+import WorkOrdersPanel from '@/components/WorkOrdersPanel.vue'
 import ToastMessage from '@/components/ToastMessage.vue'
 import type { Customer, Notice, User } from '@/types'
 
@@ -17,7 +18,7 @@ const user = ref<User | null>(null)
 const loading = ref(true)
 const notice = ref<Notice | null>(null)
 const isDark = ref(false)
-const activeView = ref<'dashboard' | 'roles' | 'manage-roles' | 'workshops' | 'customers' | 'vehicles' | 'vehicle-admin' | 'my-vehicles'>('dashboard')
+const activeView = ref<'dashboard' | 'roles' | 'manage-roles' | 'workshops' | 'customers' | 'vehicles' | 'vehicle-admin' | 'my-vehicles' | 'work-orders'>('dashboard')
 const vehicleCustomer = ref<Customer | null>(null)
 const sidebarOpen = ref(false)
 let noticeTimer: ReturnType<typeof setTimeout> | undefined
@@ -25,6 +26,7 @@ let noticeTimer: ReturnType<typeof setTimeout> | undefined
 const canManageRoles = computed(() => user.value?.memberships.some((membership) => membership.role === 'admin' && membership.workshop_active) ?? false)
 const canManageCustomers = computed(() => user.value?.memberships.some((membership) => ['admin', 'reception'].includes(membership.role) && membership.workshop_active) ?? false)
 const canViewOwnVehicles = computed(() => user.value?.memberships.some((membership) => membership.role === 'customer' && membership.workshop_active) ?? false)
+const canViewWorkOrders = computed(() => user.value?.memberships.some((membership) => ['admin', 'reception', 'mechanic'].includes(membership.role) && membership.workshop_active) ?? false)
 
 function showNotice(kind: Notice['kind'], text: string) {
   const durationMs = kind === 'error' ? 8000 : 5500
@@ -39,7 +41,7 @@ function clearNotice() {
   noticeTimer = undefined
 }
 
-function selectView(view: 'dashboard' | 'roles' | 'manage-roles' | 'workshops' | 'customers' | 'vehicle-admin' | 'my-vehicles') {
+function selectView(view: 'dashboard' | 'roles' | 'manage-roles' | 'workshops' | 'customers' | 'vehicle-admin' | 'my-vehicles' | 'work-orders') {
   if ((view === 'roles' || view === 'manage-roles' || view === 'workshops') && !canManageRoles.value) {
     showNotice('error', 'Solo un administrador puede acceder a la creación y asignación de roles.')
     return
@@ -54,6 +56,10 @@ function selectView(view: 'dashboard' | 'roles' | 'manage-roles' | 'workshops' |
   }
   if (view === 'my-vehicles' && !canViewOwnVehicles.value) {
     showNotice('error', 'Solo una cuenta de cliente autorizada puede consultar sus vehículos.')
+    return
+  }
+  if (view === 'work-orders' && !canViewWorkOrders.value) {
+    showNotice('error', 'Solo administración, recepción y mecánicos asignados pueden consultar órdenes de trabajo.')
     return
   }
   activeView.value = view
@@ -110,11 +116,12 @@ function toggleTheme() {
         <button v-if="canManageCustomers" class="nav-item" :class="{ active: activeView === 'customers' || activeView === 'vehicles' }" @click="selectView('customers')"><span>♙</span> Clientes</button>
         <button v-if="canManageCustomers" class="nav-item" :class="{ active: activeView === 'vehicle-admin' }" @click="selectView('vehicle-admin')"><span>▤</span> Vehículos</button>
         <button v-if="canViewOwnVehicles" class="nav-item" :class="{ active: activeView === 'my-vehicles' }" @click="selectView('my-vehicles')"><span>▤</span> Mis vehículos</button>
+        <button v-if="canViewWorkOrders" class="nav-item" :class="{ active: activeView === 'work-orders' }" @click="selectView('work-orders')"><span>▣</span> Órdenes de trabajo</button>
       </nav>
       <div class="sidebar-footer"><span class="dot"></span><span>Sesión protegida</span></div>
     </aside>
     <div class="app-main">
-      <header class="app-header"><button class="menu-toggle" aria-label="Abrir menú" @click="sidebarOpen = !sidebarOpen">☰</button><div class="header-context"><span class="eyebrow">ESPACIO DE TRABAJO</span><strong>{{ activeView === 'roles' ? 'Crear y asignar roles' : activeView === 'manage-roles' ? 'Administrar roles' : activeView === 'workshops' ? 'Talleres' : activeView === 'customers' ? 'Administración de clientes' : activeView === 'vehicle-admin' ? 'Administración de vehículos' : activeView === 'my-vehicles' ? 'Mis vehículos' : activeView === 'vehicles' ? 'Registrar vehículo' : 'Panel de control' }}</strong></div><div class="profile"><span>{{ user.full_name }}</span><button @click="logout">Cerrar sesión</button></div></header>
+      <header class="app-header"><button class="menu-toggle" aria-label="Abrir menú" @click="sidebarOpen = !sidebarOpen">☰</button><div class="header-context"><span class="eyebrow">ESPACIO DE TRABAJO</span><strong>{{ activeView === 'roles' ? 'Crear y asignar roles' : activeView === 'manage-roles' ? 'Administrar roles' : activeView === 'workshops' ? 'Talleres' : activeView === 'customers' ? 'Administración de clientes' : activeView === 'vehicle-admin' ? 'Administración de vehículos' : activeView === 'my-vehicles' ? 'Mis vehículos' : activeView === 'work-orders' ? 'Órdenes de trabajo' : activeView === 'vehicles' ? 'Registrar vehículo' : 'Panel de control' }}</strong></div><div class="profile"><span>{{ user.full_name }}</span><button @click="logout">Cerrar sesión</button></div></header>
       <DashboardPanel v-if="activeView === 'dashboard'" :user="user" @notice="showNotice" @navigate="selectView" />
       <RoleCreationPanel v-else-if="activeView === 'roles'" :user="user" @notice="showNotice" />
       <RoleAdministrationPanel v-else-if="activeView === 'manage-roles'" @notice="showNotice" />
@@ -122,6 +129,7 @@ function toggleTheme() {
       <CustomerAdministrationPanel v-else-if="activeView === 'customers'" @notice="showNotice" @open-vehicle="openVehicle" />
       <VehicleAdministrationPanel v-else-if="activeView === 'vehicle-admin'" @notice="showNotice" />
       <MyVehiclesPanel v-else-if="activeView === 'my-vehicles'" @notice="showNotice" />
+      <WorkOrdersPanel v-else-if="activeView === 'work-orders'" @notice="showNotice" />
       <VehicleRegistrationPanel v-else-if="activeView === 'vehicles' && vehicleCustomer" :key="vehicleCustomer.id" :customer="vehicleCustomer" @notice="showNotice" @back="activeView = 'customers'" />
       <DashboardPanel v-else :user="user" @notice="showNotice" @navigate="selectView" />
     </div>

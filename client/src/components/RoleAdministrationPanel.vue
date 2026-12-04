@@ -23,6 +23,7 @@ const roleNames: Record<Role, string> = {
   reception: 'Recepcionista',
   service_advisor: 'Asesor de servicio',
   technician: 'Técnico',
+  mechanic: 'Mecánico',
   customer: 'Cliente',
   system: 'Sistema',
 }
