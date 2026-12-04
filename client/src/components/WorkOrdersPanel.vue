@@ -346,8 +346,8 @@ async function createMechanic() {
   :global(body *) { visibility: hidden !important; }
   .work-order-print, .work-order-print * { visibility: visible !important; }
   @page { size: letter portrait; margin: 0; }
-  .work-order-print { display: block !important; position: absolute; inset: 0; width: 216mm; min-height: 279mm; padding: 12mm 13mm 10mm; overflow: hidden; color: #173148; background: #fff; font: 8.5pt/1.42 Arial, sans-serif; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  .work-order-watermark { position: fixed; z-index: 0; top: 43%; left: 50%; width: 180mm; overflow: hidden; transform: translate(-50%, -50%) rotate(-28deg); color: #163a50; opacity: .055; font: 700 29pt/1.2 Arial, sans-serif; letter-spacing: .08em; text-align: center; white-space: nowrap; }
+  .work-order-print { display: block !important; position: absolute; inset: 0; box-sizing: border-box; width: 216mm; height: 279mm; min-height: 0; padding: 10mm 13mm 8mm; overflow: hidden; color: #173148; background: #fff; font: 8.5pt/1.42 Arial, sans-serif; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .work-order-watermark { position: absolute; z-index: 0; top: 43%; left: 50%; width: 180mm; overflow: hidden; transform: translate(-50%, -50%) rotate(-28deg); color: #163a50; opacity: .055; font: 700 29pt/1.2 Arial, sans-serif; letter-spacing: .08em; text-align: center; white-space: nowrap; }
   .print-content { position: relative; z-index: 1; }
   .print-header { display: flex; justify-content: space-between; align-items: center; gap: 8mm; }
   .print-brand { display: flex; align-items: center; gap: 4mm; min-width: 0; }
@@ -359,32 +359,32 @@ async function createMechanic() {
   .print-order-ref span { color: #687a75; font-size: 6pt; font-weight: 700; letter-spacing: .1em; }
   .print-order-ref strong { color: #123148; font-size: 16pt; }
   .print-order-ref small { color: #647670; font-size: 7pt; }
-  .print-rule { height: .5mm; margin: 5mm 0 3mm; background: #173b50; }
-  .print-date-row { display: grid; grid-template-columns: auto 1fr auto 1fr; align-items: center; gap: 1mm 3mm; padding: 2.5mm 3mm; border: 1px solid #dce4df; border-radius: 1.5mm; background: #f7f9f7; }
+  .print-rule { height: .5mm; margin: 3mm 0 2mm; background: #173b50; }
+  .print-date-row { display: grid; grid-template-columns: auto 1fr auto 1fr; align-items: center; gap: 1mm 3mm; padding: 1.5mm 3mm; border: 1px solid #dce4df; border-radius: 1.5mm; background: #f7f9f7; }
   .print-date-row span, .print-info-grid small, .print-note small { color: #6c7d77; font-size: 6pt; font-weight: 700; letter-spacing: .07em; }
-  .print-section-heading { display: flex; align-items: center; gap: 2mm; margin: 4mm 0 2mm; padding-bottom: 1.5mm; border-bottom: 1px solid #dce4df; }
+  .print-section-heading { display: flex; align-items: center; gap: 2mm; margin: 2.5mm 0 1.5mm; padding-bottom: 1mm; border-bottom: 1px solid #dce4df; break-after: avoid; page-break-after: avoid; }
   .print-section-heading > span { display: grid; place-items: center; width: 6mm; height: 6mm; border-radius: 50%; background: #eaf0eb; color: #9b6e2d; font-size: 6pt; font-weight: 700; }
   .print-section-heading h2 { margin: 0; color: #14364b; font-size: 10pt; }
-  .print-info-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2mm; }
-  .print-info-grid > div { display: grid; align-content: start; gap: .7mm; min-height: 11mm; padding: 2mm 2.5mm; border: 1px solid #e2e8e3; border-radius: 1.5mm; background: #ffffffd9; }
+  .print-info-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.5mm; }
+  .print-info-grid > div { display: grid; align-content: start; gap: .5mm; min-height: 9mm; padding: 1.5mm 2mm; border: 1px solid #e2e8e3; border-radius: 1.5mm; background: #ffffffd9; }
   .print-info-grid strong { overflow-wrap: anywhere; color: #18374b; font-size: 8pt; }
   .print-span-2 { grid-column: span 2; }
-  .print-note { min-height: 16mm; padding: 2.5mm 3mm; border: 1px solid #e0e7e2; border-left: 1mm solid #d2a04f; border-radius: 1.5mm; background: #ffffffdd; }
-  .print-note p { margin: 1.5mm 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .print-diagnosis { min-height: 19mm; margin-top: 2mm; border-left-color: #315f72; }
+  .print-note { min-height: 12mm; padding: 2mm 3mm; border: 1px solid #e0e7e2; border-left: 1mm solid #d2a04f; border-radius: 1.5mm; background: #ffffffdd; }
+  .print-note p { margin: 1mm 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .print-diagnosis { min-height: 14mm; margin-top: 1.5mm; border-left-color: #315f72; }
   .print-parts-table { width: 100%; border-collapse: collapse; background: #ffffffdf; }
   .print-parts-table th, .print-parts-table td { padding: 1.7mm 2mm; border: 1px solid #dce4df; text-align: left; }
   .print-parts-table th { background: #eef3ef; color: #405b59; font-size: 6.5pt; text-transform: uppercase; letter-spacing: .04em; }
   .print-parts-table td:nth-child(n+2), .print-parts-table th:nth-child(n+2) { text-align: right; }
   .print-empty-parts { color: #74827d; text-align: center !important; }
-  .print-totals { display: grid; justify-content: end; min-width: 68mm; gap: 1.5mm; margin: 2mm 0 0 auto; }
+  .print-totals { display: grid; justify-content: end; min-width: 68mm; gap: 1mm; margin: 1.5mm 0 0 auto; }
   .print-totals > div { display: flex; justify-content: space-between; gap: 8mm; }
   .print-grand-total { margin-top: 1mm; padding: 2mm 3mm; border-radius: 1mm; background: #143a4f; color: white; font-size: 10pt; }
-  .print-acceptance { margin: 4mm 0 0; color: #536963; font-size: 7pt; }
-  .signature-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18mm; margin-top: 15mm; text-align: center; }
-  .signature-grid i { display: block; height: 13mm; border-bottom: 1px solid #50645f; }
+  .print-acceptance { margin: 2.5mm 0 0; color: #536963; font-size: 7pt; }
+  .signature-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12mm; margin-top: 7mm; text-align: center; break-inside: avoid; page-break-inside: avoid; }
+  .signature-grid i { display: block; height: 12mm; border-bottom: 1px solid #50645f; }
   .signature-grid strong { display: block; min-height: 4mm; margin-top: 1.5mm; color: #18374b; font-size: 7pt; }
   .signature-grid small { display: block; margin-top: 1mm; color: #6a7974; font-size: 6pt; }
-  .print-footer { display: flex; justify-content: space-between; margin-top: 5mm; padding-top: 2mm; border-top: 1px solid #dce4df; color: #778780; font-size: 6pt; }
+  .print-footer { display: flex; justify-content: space-between; margin-top: 3mm; padding-top: 1.5mm; border-top: 1px solid #dce4df; color: #778780; font-size: 6pt; break-inside: avoid; page-break-inside: avoid; }
 }
 </style>
