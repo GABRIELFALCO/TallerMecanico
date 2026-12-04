@@ -143,7 +143,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Taller Mecánico API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Taller Mecánico API", version="0.1.0", lifespan=lifespan, telemetry={"logs": False})
 
 
 app.add_middleware(
