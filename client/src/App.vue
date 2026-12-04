@@ -115,7 +115,7 @@ function toggleTheme() {
     </aside>
     <div class="app-main">
       <header class="app-header"><button class="menu-toggle" aria-label="Abrir menú" @click="sidebarOpen = !sidebarOpen">☰</button><div class="header-context"><span class="eyebrow">ESPACIO DE TRABAJO</span><strong>{{ activeView === 'roles' ? 'Crear y asignar roles' : activeView === 'manage-roles' ? 'Administrar roles' : activeView === 'workshops' ? 'Talleres' : activeView === 'customers' ? 'Administración de clientes' : activeView === 'vehicle-admin' ? 'Administración de vehículos' : activeView === 'my-vehicles' ? 'Mis vehículos' : activeView === 'vehicles' ? 'Registrar vehículo' : 'Panel de control' }}</strong></div><div class="profile"><span>{{ user.full_name }}</span><button @click="logout">Cerrar sesión</button></div></header>
-      <DashboardPanel v-if="activeView === 'dashboard'" :user="user" @notice="showNotice" />
+      <DashboardPanel v-if="activeView === 'dashboard'" :user="user" @notice="showNotice" @navigate="selectView" />
       <RoleCreationPanel v-else-if="activeView === 'roles'" :user="user" @notice="showNotice" />
       <RoleAdministrationPanel v-else-if="activeView === 'manage-roles'" @notice="showNotice" />
       <WorkshopManagementPanel v-else-if="activeView === 'workshops'" @notice="showNotice" />
@@ -123,7 +123,7 @@ function toggleTheme() {
       <VehicleAdministrationPanel v-else-if="activeView === 'vehicle-admin'" @notice="showNotice" />
       <MyVehiclesPanel v-else-if="activeView === 'my-vehicles'" @notice="showNotice" />
       <VehicleRegistrationPanel v-else-if="activeView === 'vehicles' && vehicleCustomer" :key="vehicleCustomer.id" :customer="vehicleCustomer" @notice="showNotice" @back="activeView = 'customers'" />
-      <DashboardPanel v-else :user="user" @notice="showNotice" />
+      <DashboardPanel v-else :user="user" @notice="showNotice" @navigate="selectView" />
     </div>
   </div>
     <AuthPanel v-else @authenticated="user = $event" @notice="showNotice" />
