@@ -64,6 +64,11 @@ function openOrder(order: WorkOrder) {
   parts.value = order.parts.map((part: WorkOrderPart) => ({ name: part.name, quantity: part.quantity, unit_price: part.unit_price }))
   editingReception.value = false
 }
+function closeOrder() {
+  selectedOrderId.value = ''
+  editingReception.value = false
+  signedFile.value = null
+}
 function beginEdit(order: WorkOrder) {
   openOrder(order)
   intake.customerId = order.customer_id; intake.vehicleId = order.vehicle_id
@@ -190,11 +195,11 @@ async function createMechanic() {
 <template>
   <main class="dashboard work-orders-page">
     <section class="dashboard-title roles-heading"><p class="eyebrow">RECEPCIÓN Y SERVICIO</p><h1>Órdenes de trabajo.</h1><p>Registra el ingreso, conserva la evidencia y sigue el diagnóstico hasta completar la orden.</p></section>
-    <section class="customer-toolbar form-card"><label>Taller<select v-model="selectedWorkshopId"><option value="" disabled>Selecciona un taller</option><option v-for="workshop in workshops.filter((item) => item.is_active && ['admin', 'reception', 'mechanic'].includes(item.role))" :key="workshop.id" :value="workshop.id">{{ workshop.name }} · {{ workshop.role === 'mechanic' ? 'Mecánico' : workshop.role === 'admin' ? 'Administrador' : 'Recepción' }}</option></select></label><span v-if="selectedWorkshop" class="selected-workshop">{{ selectedWorkshop.name }} · {{ selectedWorkshop.is_active ? 'Activo' : 'Inactivo' }}</span><span class="table-count">{{ orders.length }} órdenes visibles</span></section>
+    <section class="customer-toolbar form-card"><label>Taller<select v-model="selectedWorkshopId"><option value="" disabled>Selecciona un taller</option><option v-for="workshop in workshops.filter((item) => item.is_active && ['admin', 'reception', 'mechanic'].includes(item.role))" :key="workshop.id" :value="workshop.id">{{ workshop.name }} · {{ workshop.role === 'mechanic' ? 'Mecánico' : workshop.role === 'admin' ? 'Administrador' : 'Recepción' }}</option></select></label><span v-if="selectedWorkshop" class="selected-workshop">{{ selectedWorkshop.name }} · {{ selectedWorkshop.is_active ? 'Activo' : 'Inactivo' }}</span><span class="table-count">{{ orders.length }} {{ orders.length === 1 ? 'orden visible' : 'órdenes visibles' }}</span></section>
 
     <section v-if="canAdminister" class="form-card mechanic-create-card"><div><p class="eyebrow">PERSONAL DEL TALLER</p><h2>Crear cuenta de mecánico</h2><p>Al iniciar sesión, la persona definirá su patrón de acceso después de validar su contraseña.</p></div><form @submit.prevent="createMechanic"><label>Nombre completo<input v-model.trim="mechanicForm.fullName" required minlength="5" maxlength="120" autocomplete="name" /></label><label>Correo<input v-model.trim="mechanicForm.email" required type="email" autocomplete="email" /></label><label>Contraseña inicial<input v-model="mechanicForm.password" required type="password" minlength="12" maxlength="128" autocomplete="new-password" /><small>Mínimo 12 caracteres, con mayúscula, minúscula y número.</small></label><button class="primary">Crear usuario y asignar rol</button></form></section>
 
-    <div class="work-orders-layout">
+    <div class="work-orders-layout" :class="{ 'mechanic-work-orders-layout': !isStaff }">
       <section v-if="isStaff" class="form-card work-order-form-card">
         <div class="table-heading"><div><p class="eyebrow">{{ editingReception ? 'CORREGIR RECEPCIÓN' : 'NUEVO INGRESO' }}</p><h2>{{ editingReception ? `Editar ${selectedOrder?.folio}` : 'Dar de alta orden' }}</h2></div></div>
         <form class="work-order-form" @submit.prevent="submitOrder">
@@ -214,22 +219,24 @@ async function createMechanic() {
         <p v-if="!mechanics.length" class="form-error">Aún no hay mecánicos asignados. El administrador debe crear o asignar una cuenta con rol mecánico.</p>
       </section>
 
-      <section class="form-card work-order-list-card"><div class="table-heading"><div><p class="eyebrow">HISTORIAL</p><h2>Órdenes registradas</h2></div><span class="table-count">{{ orders.length }}</span></div>
+      <section class="form-card work-order-list-card"><div class="table-heading"><div><p class="eyebrow">HISTORIAL</p><h2>Órdenes registradas</h2></div><span class="table-count">{{ orders.length }} {{ orders.length === 1 ? 'orden' : 'órdenes' }}</span></div>
         <div v-if="loading" class="empty-state table-empty">Cargando órdenes…</div>
-        <div v-else-if="orders.length" class="role-table-wrap"><table class="role-table work-orders-table"><thead><tr><th>Folio</th><th>Cliente y vehículo</th><th>Ingreso</th><th>Estado</th><th>Acción</th></tr></thead><tbody><tr v-for="order in orders" :key="order.id" :class="{ 'selected-order-row': order.id === selectedOrderId }"><td><strong>{{ order.folio }}</strong></td><td><strong>{{ order.customer.name }}</strong><small>{{ order.vehicle.brand }} {{ order.vehicle.model }} · {{ order.vehicle.plate }}</small></td><td>{{ formatDate(order.intake_at) }}</td><td><span class="status-pill" :class="order.status === 'active' ? 'active' : order.status === 'completed' ? 'completed' : 'disabled'"><span class="status-dot"></span>{{ statusName(order.status) }}</span></td><td><button type="button" class="table-action" @click="openOrder(order)">Consultar</button><button v-if="isStaff && order.status === 'active'" type="button" class="table-action" @click="beginEdit(order)">Corregir</button><button v-if="canAdminister && order.status !== 'canceled'" type="button" class="table-action danger" @click="cancelOrder(order)">Cancelar</button></td></tr></tbody></table></div>
+        <div v-else-if="orders.length" class="role-table-wrap"><table class="role-table work-orders-table" aria-label="Órdenes de trabajo"><thead><tr><th>Folio</th><th>Cliente y vehículo</th><th>Ingreso</th><th>Estado</th><th>Acción</th></tr></thead><tbody><tr v-for="order in orders" :key="order.id" :class="{ 'selected-order-row': order.id === selectedOrderId }"><td data-label="Folio"><strong>{{ order.folio }}</strong></td><td data-label="Cliente y vehículo"><strong>{{ order.customer.name }}</strong><small>{{ order.vehicle.brand }} {{ order.vehicle.model }} · {{ order.vehicle.plate }}</small></td><td data-label="Ingreso">{{ formatDate(order.intake_at) }}</td><td data-label="Estado"><span class="status-pill" :class="order.status === 'active' ? 'active' : order.status === 'completed' ? 'completed' : 'disabled'"><span class="status-dot"></span>{{ statusName(order.status) }}</span></td><td data-label="Acción"><div class="work-order-row-actions"><button type="button" class="table-action" @click="openOrder(order)">Consultar</button><button v-if="isStaff && order.status === 'active'" type="button" class="table-action" @click="beginEdit(order)">Corregir</button><button v-if="canAdminister && order.status !== 'canceled'" type="button" class="table-action danger" @click="cancelOrder(order)">Cancelar</button></div></td></tr></tbody></table></div>
         <div v-else class="empty-state table-empty">No hay órdenes para este taller todavía.</div>
       </section>
     </div>
 
-    <section v-if="selectedOrder" class="form-card work-order-detail">
-      <div class="table-heading"><div><p class="eyebrow">DETALLE DE LA ORDEN</p><h2>{{ selectedOrder.folio }} <span class="status-pill" :class="selectedOrder.status === 'active' ? 'active' : selectedOrder.status === 'completed' ? 'completed' : 'disabled'">{{ statusName(selectedOrder.status) }}</span></h2></div><button class="secondary" type="button" @click="printOrder">Imprimir / Guardar PDF</button></div>
+    <div v-if="selectedOrder" class="work-order-detail-backdrop" role="presentation" tabindex="-1" autofocus @click.self="closeOrder" @keydown.esc.stop="closeOrder">
+      <section class="form-card work-order-detail" role="dialog" aria-modal="true" aria-labelledby="work-order-detail-title">
+      <div class="table-heading"><div><p class="eyebrow">DETALLE DE LA ORDEN</p><h2 id="work-order-detail-title">{{ selectedOrder.folio }} <span class="status-pill" :class="selectedOrder.status === 'active' ? 'active' : selectedOrder.status === 'completed' ? 'completed' : 'disabled'">{{ statusName(selectedOrder.status) }}</span></h2></div><div class="work-order-detail-actions"><button class="secondary" type="button" @click="printOrder">Imprimir / Guardar PDF</button><button class="secondary work-order-close" type="button" aria-label="Cerrar detalle de la orden" @click="closeOrder">Cerrar</button></div></div>
       <div class="work-order-facts"><div><span>Cliente</span><strong>{{ selectedOrder.customer.name }}</strong><small>{{ selectedOrder.customer.phone }} · {{ selectedOrder.customer.email }}</small></div><div><span>Vehículo</span><strong>{{ selectedOrder.vehicle.brand }} {{ selectedOrder.vehicle.model }} {{ selectedOrder.vehicle.year }}</strong><small>VIN {{ selectedOrder.vehicle.vin }} · Serie {{ selectedOrder.vehicle.serial_number }} · Placa {{ selectedOrder.vehicle.plate }}</small></div><div><span>Entrada</span><strong>{{ formatDate(selectedOrder.intake_at) }}</strong><small>{{ selectedOrder.mileage.toLocaleString() }} km · {{ fuelNames[selectedOrder.fuel_level] }}</small></div><div><span>Salida estimada</span><strong>{{ formatDate(selectedOrder.estimated_exit_at) }}</strong></div><div><span>Mecánico responsable</span><strong>{{ selectedOrder.mechanic?.full_name || 'Cuenta no disponible' }}</strong><small>{{ selectedOrder.mechanic?.email || '' }}</small></div><div class="full-row"><span>Síntomas reportados</span><strong>{{ selectedOrder.symptoms }}</strong></div></div>
       <div v-if="selectedOrder.attachments.some((item) => item.kind === 'evidence')" class="work-order-evidence"><h3>Evidencia de recepción</h3><div class="evidence-grid"><img v-for="item in selectedOrder.attachments.filter((attachment) => attachment.kind === 'evidence')" :key="item.id" :src="attachmentUrl(selectedOrder, item.id)" :alt="item.file_name" /></div></div>
       <div v-if="isStaff && selectedOrder.status !== 'canceled'" class="attachment-control"><label>Agregar fotos de evidencia<input type="file" accept="image/jpeg,image/png,image/webp" multiple @change="uploadMoreEvidence" /></label></div>
       <section v-if="selectedOrder.status === 'active' && selectedWorkshop?.role === 'mechanic'" class="diagnosis-section"><p class="eyebrow">CAPTURA TÉCNICA</p><h3>Diagnóstico del mecánico</h3><label>Diagnóstico<textarea v-model.trim="diagnosis" required minlength="5" maxlength="6000" rows="4" placeholder="Describe las revisiones y el diagnóstico técnico…"></textarea></label><div class="parts-heading"><div><h4>Refacciones</h4><p>Captura el costo unitario. El sistema suma 16% de IVA.</p></div><button class="secondary" type="button" @click="addPart">Agregar refacción</button></div><div v-for="(part, index) in parts" :key="index" class="part-row"><label>Refacción<input v-model.trim="part.name" maxlength="120" placeholder="Nombre de refacción" /></label><label>Cantidad<input v-model.number="part.quantity" type="number" min="1" max="10000" /></label><label>Precio unitario<input v-model.number="part.unit_price" type="number" min="0.01" step="0.01" /></label><button class="table-action danger" type="button" @click="removePart(index)">Quitar</button></div><div class="parts-total"><span>Subtotal {{ subtotal.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' }) }}</span><span>IVA 16% {{ (subtotal * .16).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' }) }}</span><strong>Total {{ (subtotal * 1.16).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' }) }}</strong></div><button class="primary" :disabled="saving || diagnosis.length < 5" @click="submitDiagnosis">{{ saving ? 'Guardando…' : 'Guardar diagnóstico y completar' }}</button></section>
       <section v-else-if="selectedOrder.diagnosis" class="diagnosis-section"><h3>Diagnóstico</h3><p>{{ selectedOrder.diagnosis }}</p><div v-if="selectedOrder.parts.length" class="role-table-wrap"><table class="role-table"><thead><tr><th>Refacción</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th></tr></thead><tbody><tr v-for="part in selectedOrder.parts" :key="part.id"><td>{{ part.name }}</td><td>{{ part.quantity }}</td><td>{{ part.unit_price.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' }) }}</td><td>{{ part.line_total.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' }) }}</td></tr></tbody></table></div><div class="parts-total"><span>Subtotal {{ selectedOrder.subtotal.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' }) }}</span><span>IVA 16% {{ selectedOrder.tax.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' }) }}</span><strong>Total {{ selectedOrder.total.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' }) }}</strong></div></section>
       <section v-if="selectedOrder.status === 'completed' && isStaff" class="signed-copy-section"><h3>Documento firmado</h3><p>Imprime la orden, reúne las firmas del cliente y del responsable, escanéala y adjunta aquí el PDF o imagen.</p><div v-for="item in selectedOrder.attachments.filter((attachment) => attachment.kind === 'signed')" :key="item.id" class="signed-file"><a :href="attachmentUrl(selectedOrder, item.id)" target="_blank" rel="noopener">{{ item.file_name }}</a><small>{{ formatDate(item.created_at) }}</small></div><label>Escaneo firmado<input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" @change="signedFile = ($event.target as HTMLInputElement).files?.[0] ?? null" /></label><button class="primary" :disabled="!signedFile" @click="uploadSignedCopy">Guardar escaneo</button></section>
-    </section>
+      </section>
+    </div>
 
     <section v-if="selectedOrder" class="work-order-print" aria-hidden="true">
       <div class="work-order-watermark">{{ selectedWorkshop?.name || 'TALLER MECÁNICO' }}</div>
@@ -258,7 +265,10 @@ async function createMechanic() {
 <style scoped>
 .work-orders-page { max-width: 1500px; }
 .work-orders-layout { display: grid; grid-template-columns: minmax(370px, .9fr) minmax(480px, 1.1fr); align-items: start; gap: 1.2rem; }
+.work-orders-layout.mechanic-work-orders-layout { grid-template-columns: minmax(0, 1fr); }
 .work-order-form-card, .work-order-list-card, .work-order-detail, .mechanic-create-card { min-width: 0; margin-top: 1rem; }
+.work-orders-page .work-order-list-card { width: 100%; box-sizing: border-box; }
+.work-orders-page .role-table-wrap { width: 100%; }
 .mechanic-create-card > div { max-width: 740px; }
 .mechanic-create-card form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; max-width: 1000px; align-items: end; }
 .work-order-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; margin-top: 1rem; }
@@ -271,12 +281,24 @@ async function createMechanic() {
 .confirmation-check { display: flex !important; align-items: center; gap: .5rem !important; }
 .confirmation-check input { width: auto; }
 .selected-files { grid-column: 1 / -1; margin: -.4rem 0 0; padding-left: 1.2rem; color: #687c74; font-size: .78rem; }
-.work-orders-table { min-width: 750px; }
+.work-orders-table { width: 100%; min-width: 0; table-layout: fixed; }
+.work-orders-table th:nth-child(1), .work-orders-table td:nth-child(1) { width: 15%; }
+.work-orders-table th:nth-child(2), .work-orders-table td:nth-child(2) { width: 27%; }
+.work-orders-table th:nth-child(3), .work-orders-table td:nth-child(3) { width: 22%; }
+.work-orders-table th:nth-child(4), .work-orders-table td:nth-child(4) { width: 19%; }
+.work-orders-table th:nth-child(5), .work-orders-table td:nth-child(5) { width: 17%; }
+.work-orders-table td:first-child { display: table-cell; }
 .work-orders-table td:nth-child(2) { display: table-cell; }
 .work-orders-table td:nth-child(2) small { display: block; margin-top: .25rem; color: #80908a; }
 .work-orders-table tr.selected-order-row td { background: #eef5ef; }
 .status-pill.completed { color: #255d77; background: #e5f1f5; }
-.work-order-detail { max-width: none; }
+.work-order-row-actions, .work-order-detail-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+.work-order-detail-backdrop { position: fixed; z-index: 35; inset: 0; display: grid; place-items: center; padding: clamp(.75rem, 3vw, 2rem); background: rgb(8 20 27 / 66%); backdrop-filter: blur(5px); animation: work-order-overlay-in .18s ease-out; }
+.work-order-detail { width: min(1120px, 100%); max-height: 92vh; overflow: auto; overscroll-behavior: contain; box-sizing: border-box; margin: 0; padding: clamp(1rem, 2.5vw, 2rem); box-shadow: 0 24px 80px rgb(0 0 0 / 30%); animation: work-order-card-in .22s ease-out; }
+.work-order-detail .table-heading { align-items: flex-start; gap: 1rem; }
+.work-order-close { flex: 0 0 auto; }
+@keyframes work-order-overlay-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes work-order-card-in { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .work-order-detail .table-heading h2 { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
 .work-order-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; margin-top: 1.2rem; }
 .work-order-facts > div { display: grid; gap: .25rem; min-width: 0; padding: .75rem; border: 1px solid #e4eae5; border-radius: 8px; }
@@ -300,7 +322,25 @@ async function createMechanic() {
 .signed-copy-section label { max-width: 420px; margin: 1rem 0; }
 .work-order-print { display: none; }
 @media (max-width: 1100px) { .work-orders-layout { grid-template-columns: 1fr; } }
+@media (max-width: 760px) {
+  .work-orders-page .role-table-wrap { overflow: visible; }
+  .work-orders-table, .work-orders-table tbody, .work-orders-table tr, .work-orders-table td { display: block; width: 100%; }
+  .work-orders-table { table-layout: auto; }
+  .work-orders-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
+  .work-orders-table tr { box-sizing: border-box; margin: 0 0 .8rem; padding: .65rem .8rem; border: 1px solid #dce5df; border-radius: 10px; }
+  .work-orders-table td, .work-orders-table td:nth-child(2) { box-sizing: border-box; display: grid; grid-template-columns: minmax(6.5rem, 35%) minmax(0, 1fr); align-items: start; gap: .75rem; width: 100%; padding: .45rem 0; border: 0; overflow-wrap: anywhere; }
+  .work-orders-table td::before { content: attr(data-label); color: #71827b; font-size: .7rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+  .work-orders-table td[data-label="Cliente y vehículo"] small { grid-column: 2; margin-top: -.4rem; }
+  .work-order-row-actions { grid-column: 2; }
+  .work-orders-table tr.selected-order-row td { background: transparent; }
+  .work-order-detail-backdrop { align-items: end; padding: .5rem; }
+  .work-order-detail { width: 100%; max-height: 95vh; border-radius: 16px 16px 8px 8px; }
+  .work-order-detail .table-heading { flex-direction: column; }
+  .work-order-detail-actions { width: 100%; }
+  .work-order-detail-actions > button { flex: 1; }
+}
 @media (max-width: 650px) { .work-order-form, .mechanic-create-card form, .work-order-facts { grid-template-columns: 1fr; }.full-row { grid-column: auto; }.part-row { grid-template-columns: 1fr 1fr; }.part-row label:first-child { grid-column: 1 / -1; }.parts-total { justify-content: start; } }
+@media (prefers-reduced-motion: reduce) { .work-order-detail-backdrop, .work-order-detail { animation: none; } }
 @media print {
   :global(body) { background: #fff !important; }
   :global(body *) { visibility: hidden !important; }
