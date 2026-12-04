@@ -12,6 +12,7 @@ from .customers import CustomerRepository
 from .roles import RoleRepository
 from .workshops import WorkshopRepository
 from .vehicles import VehicleRepository
+from .work_orders import WorkOrderRepository
 
 
 @dataclass
@@ -21,6 +22,7 @@ class Repositories:
     roles: RoleRepository
     workshops: WorkshopRepository
     vehicles: VehicleRepository
+    work_orders: WorkOrderRepository
 
     def commit(self) -> None:
         self.auth.db.commit()
@@ -37,4 +39,5 @@ def get_repositories(db: Session = Depends(get_db)):
         roles=RoleRepository(db),
         workshops=WorkshopRepository(db),
         vehicles=VehicleRepository(db),
+        work_orders=WorkOrderRepository(db),
     )
